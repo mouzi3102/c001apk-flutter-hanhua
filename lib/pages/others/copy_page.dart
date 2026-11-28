@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 
+import '../../components/adaptive_layout.dart';
+import '../../utils/breakpoints.dart';
 import '../../utils/emoji_util.dart';
 import '../../utils/extensions.dart';
 import '../../utils/storage_util.dart';
@@ -39,12 +41,16 @@ class CopyPage extends StatelessWidget {
     return Container(
       color: scheme.surface,
       child: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              child: Row(
-                children: [
+        child: AdaptivePage(
+          useFormWidth: true,
+          child: Column(
+            children: [
+              Padding(
+                padding: EdgeInsets.symmetric(
+                    horizontal: Breakpoints.bodyInsetOf(context, compact: 4),
+                    vertical: 2),
+                child: Row(
+                  children: [
                   IconButton(
                     tooltip: '关闭',
                     icon: const Icon(Icons.close),
@@ -69,10 +75,10 @@ class CopyPage extends StatelessWidget {
                       SmartDialog.showToast('已复制');
                     },
                   ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            Divider(height: 1, color: scheme.outlineVariant),
+              Divider(height: 1, color: scheme.outlineVariant),
             Expanded(
               // 短文本垂直居中（单手更好点按/阅读），长文本自然从顶部开始滚动
               child: LayoutBuilder(
@@ -83,31 +89,32 @@ class CopyPage extends StatelessWidget {
                       (constraints.maxHeight - padTop - padBottom) > 0
                           ? constraints.maxHeight - padTop - padBottom
                           : 0;
+                  final bodyInset =
+                      Breakpoints.bodyInsetOf(context, compact: 20);
                   return SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, padTop, 20, padBottom),
+                    padding: EdgeInsets.fromLTRB(
+                        bodyInset, padTop, bodyInset, padBottom),
                     physics: const BouncingScrollPhysics(),
                     child: ConstrainedBox(
                       constraints: BoxConstraints(minHeight: minHeight),
                       child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 720),
-                          child: SelectionArea(
-                            child: Text.rich(
-                              TextSpan(
-                                children:
-                                    _buildSpans(context, plain, TextStyle(
-                                  fontSize: 18,
-                                  height: 1.6,
-                                  color: scheme.onSurface,
-                                ), emojiSize),
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  height: 1.6,
-                                  color: scheme.onSurface,
-                                ),
+                        // 正文限宽 780 居中（表单/阅读宽度），字号与行高保持不变
+                        child: SelectionArea(
+                          child: Text.rich(
+                            TextSpan(
+                              children:
+                                  _buildSpans(context, plain, TextStyle(
+                                fontSize: 18,
+                                height: 1.6,
+                                color: scheme.onSurface,
+                              ), emojiSize),
+                              style: TextStyle(
+                                fontSize: 18,
+                                height: 1.6,
+                                color: scheme.onSurface,
                               ),
-                              textAlign: TextAlign.start,
                             ),
+                            textAlign: TextAlign.start,
                           ),
                         ),
                       ),
@@ -117,6 +124,7 @@ class CopyPage extends StatelessWidget {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

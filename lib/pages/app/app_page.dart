@@ -7,6 +7,7 @@ import 'package:get/get.dart' hide Response;
 import 'package:get/get_navigation/src/dialog/dialog_route.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../components/adaptive_layout.dart';
 import '../../components/cards/app_info_card.dart';
 import '../../components/frosted_fab.dart';
 import '../../components/sticky_sliver_to_box_adapter.dart';
@@ -110,6 +111,13 @@ class _AppPageState extends State<AppPage> with TickerProviderStateMixin {
     }
     return const PageLoadingIndicator();
   }
+
+  /// 应用信息头与下方信息流必须同一条内容列（840），否则宽屏上
+  /// 头卡居中到 780、列表居中到 840，两者左边缘差 30dp，看起来就是
+  /// “边距不对”。页边距与限宽统一由 AdaptivePage 给一次，手机透传不变。
+  Widget _buildAppInfoForm(AppController controller) => AdaptivePage(
+        child: _buildAppInfo(controller),
+      );
 
   /// 点击胶囊刷新按钮：回到顶部并刷新当前 tab
   /// 点击瞬间立即展开为发布按钮，无需等待刷新完成
@@ -306,7 +314,7 @@ class _AppPageState extends State<AppPage> with TickerProviderStateMixin {
                   headerSliverBuilder: (context, innerBoxIsScrolled) {
                     return [
                       SliverToBoxAdapter(
-                        child: _buildAppInfo(controller),
+                        child: _buildAppInfoForm(controller),
                       ),
                       if (!controller.isBlocked &&
                           controller.commentStatus == 1)
@@ -371,7 +379,7 @@ class _AppPageState extends State<AppPage> with TickerProviderStateMixin {
                               : controller.commentStatusText!),
                         ),
                 )
-              : Center(child: _buildAppInfo(controller)),
+              : Center(child: _buildAppInfoForm(controller)),
         ),
       ),
     );

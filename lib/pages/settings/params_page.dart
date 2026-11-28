@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../components/adaptive_layout.dart';
 import '../../components/settings/edittext_item.dart';
+import '../../utils/breakpoints.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/storage_util.dart';
 import '../../utils/utils.dart';
@@ -37,7 +39,7 @@ class _ParamsPageState extends State<ParamsPage> {
         title: const Text('参数'),
         leading: const BackButton(),
       ),
-      body: _buildList(),
+      body: AdaptivePage(useFormWidth: true, child: _buildList()),
     );
   }
 
@@ -134,7 +136,9 @@ class _ParamsPageState extends State<ParamsPage> {
     ];
 
     return ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: EdgeInsets.symmetric(
+          horizontal: Breakpoints.bodyInsetOf(context, compact: 12),
+          vertical: 10),
       physics: const AlwaysScrollableScrollPhysics(
         parent: BouncingScrollPhysics(),
       ),

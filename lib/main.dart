@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -17,13 +18,34 @@ import 'utils/app_theme.dart';
 import 'utils/storage_util.dart';
 import 'utils/utils.dart';
 
+/// 首帧之后再决定屏幕方向。
+///
+/// 为什么不能放在 runApp 之前：`platformDispatcher.views.first.physicalSize`
+/// 在部分 Android 设备上首帧前仍是 0×0，shortestSide 算出来是 0，
+/// 就会被判成手机而锁竖屏 —— 表现就是平板上怎么转都不横。
+/// 这里等引擎把真实尺寸报上来再设，且带重试，避免偶发的空尺寸。
+Future<void> _applyOrientationWhenReady() async {
+  if (Utils.isDesktop) return;
+  for (var i = 0; i < 30; i++) {
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    final view = views.isEmpty ? null : views.first;
+    final size = view?.physicalSize ?? Size.zero;
+    final dpr = view?.devicePixelRatio ?? 0;
+    if (size.shortestSide > 0 && dpr > 0) {
+      // 按持久化档位重放：0 跟随系统（平板四向 / 手机竖屏），1 竖屏，2 横屏
+      await Utils.applyPreferredOrientation(GStorage.screenOrientation);
+      return;
+    }
+    await Future.delayed(const Duration(milliseconds: 100));
+  }
+  // 尺寸始终拿不到时不做任何锁定：宁可跟随系统，也别误锁竖屏。
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
+  // 方向锁交给 _applyOrientationWhenReady()，在首帧后按真实尺寸决定：
+  // 平板放开四向、手机锁竖屏。见该函数的注释。
 
   if (Utils.isDesktop) {
     await windowManager.ensureInitialized();
@@ -59,6 +81,7 @@ void main() async {
 
   Request();
   runApp(const C001APKAPP());
+  unawaited(_applyOrientationWhenReady());
 }
 
 class C001APKAPP extends StatelessWidget {

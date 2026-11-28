@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'app_loading_indicator.dart';
 import 'package:get/get.dart';
 
@@ -6,6 +7,7 @@ import '../components/footer.dart';
 import '../components/small_refresh_indicator.dart';
 import '../components/item_card.dart';
 import '../logic/model/feed/datum.dart';
+import '../utils/breakpoints.dart';
 import '../logic/state/loading_state.dart';
 import '../pages/common/common_controller.dart';
 
@@ -76,6 +78,7 @@ Widget commonBody(
   CommonController commonController, {
   bool isHomeCard = false,
   bool isReply2Reply = false,
+  bool twoColumn = false,
   dynamic uid,
 }) {
   return Obx(
@@ -91,6 +94,7 @@ Widget commonBody(
         commonController,
         isHomeCard: isHomeCard,
         isReply2Reply: isReply2Reply,
+        twoColumn: twoColumn,
         uid: uid,
       ),
     ),
@@ -101,6 +105,7 @@ Widget buildBody(
   CommonController commonController, {
   bool isHomeCard = false,
   bool isReply2Reply = false,
+  bool twoColumn = false,
   dynamic uid,
   Function(
     dynamic id,
@@ -136,48 +141,144 @@ Widget buildBody(
           as List<Datum>;
 
       var bottomPadding = MediaQuery.of(Get.context!).padding.bottom;
-      return ListView.separated(
-        controller: commonController.scrollController,
-        physics: AlwaysScrollableScrollPhysics(
-          parent: isReply2Reply
-              ? const ClampingScrollPhysics()
-              : const BouncingScrollPhysics(),
-        ),
-        padding: isReply2Reply
-            ? EdgeInsets.only(bottom: bottomPadding)
-            : EdgeInsets.only(
-                left: 8, top: 8, right: 8, bottom: 8 + bottomPadding),
-        itemCount: dataList.length + 1,
-        itemBuilder: (_, index) {
-          if (index == dataList.length) {
-            if (!commonController.isEnd && !commonController.isLoading) {
-              commonController.setFooterState(LoadingState.loading());
-              commonController.onGetData(false);
-            }
-            return Obx(
-                () => footerWidget(commonController.footerState.value, () {
+      // 宽屏双栏：>=1000dp 时每行放两张卡，仍共用同一个 ScrollController，
+      // 下拉刷新与上拉加载走原来的分页逻辑，不会因为分栏而错乱。
+      final useTwoColumn = twoColumn &&
+          !isReply2Reply &&
+          MediaQuery.sizeOf(Get.context!).width >= Breakpoints.twoPane;
+      if (useTwoColumn) {
+        // 瀑布流双栏：每张卡片按自身高度落到当前较矮的一列。
+        // 之前是「两两配对成一行」，行高取两张卡的最大值，
+        // 一侧遇到长图文时另一侧就留出一大片空白（首页最明显）。
+        final int itemCount = dataList.length;
+        // 双栏页不套 AdaptivePage（否则 840 限宽会把两栏挤成 406），
+        // 页边距在这里给一次：左右相等、取同一个 token（24/32）。
+        return LayoutBuilder(
+          builder: (ctx, constraints) {
+            final inset = Breakpoints.pageInsetOf(ctx);
+            return CustomScrollView(
+              controller: commonController.scrollController,
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.only(
+                    left: inset,
+                    top: 8,
+                    right: inset,
+                  ),
+                  sliver: SliverMasonryGrid.count(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: Breakpoints.cardGapOf(ctx),
+                    crossAxisSpacing: Breakpoints.columnGapOf(ctx),
+                    childCount: itemCount,
+                    itemBuilder: (_, index) {
+                      // 提前四张触发预加载，滑到底之前就把下一页接进来。
+                      if (index >= itemCount - 4 &&
+                          !commonController.isEnd &&
+                          !commonController.isLoading) {
+                        commonController.setFooterState(LoadingState.loading());
+                        commonController.onGetData(false);
+                      }
+                      return itemCard(
+                        dataList[index],
+                        isHomeCard: isHomeCard,
+                        isReply2Reply: false,
+                        isTopReply: false,
+                        uid: uid,
+                        onBlock: commonController.onBlock,
+                        onReply: onReply,
+                        onDelete: commonController.postLikeDeleteFollow,
+                        onLike: commonController.onLike,
+                        onPM: commonController.onPM,
+                      );
+                    },
+                  ),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.only(bottom: 8 + bottomPadding),
+                  sliver: SliverToBoxAdapter(
+                    child: footerWidget(commonController.footerState.value, () {
                       commonController.isEnd = false;
                       commonController.setFooterState(LoadingState.loading());
                       commonController.onGetData(false);
-                    }));
-          } else {
-            return itemCard(
-              dataList[index],
-              isHomeCard: isHomeCard,
-              isReply2Reply: isReply2Reply,
-              isTopReply: isReply2Reply && index == 0,
-              uid: uid,
-              onBlock: commonController.onBlock,
-              onReply: onReply,
-              onDelete: commonController.postLikeDeleteFollow,
-              onLike: commonController.onLike,
-              onPM: commonController.onPM,
+                    }),
+                  ),
+                ),
+              ],
             );
-          }
+          },
+        );
+      }
+      // 单栏：页边距与限宽在这里一次算清，只产出一个左右的 padding。
+      // 手机（<600）恒为 8，与改动前像素级一致；宽屏左右恒相等，
+      // 内容不超过 contentMax（840），不再出现「左 8 右 32」或
+      // 「外壳 32 + 内层 10」的双层留白。
+      return LayoutBuilder(
+        builder: (ctx, constraints) {
+          final available = constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : Breakpoints.widthOf(ctx);
+          final compact = Breakpoints.isCompact(ctx);
+          final maxContent = Breakpoints.contentMaxOfWidth(available);
+          final usable = (available - Breakpoints.pageInsetOf(ctx) * 2)
+              .clamp(0.0, double.infinity);
+          final contentWidth = usable < maxContent ? usable : maxContent;
+          final hPad = compact
+              ? Breakpoints.pageInsetOf(ctx, compact: 8)
+              : (available - contentWidth) / 2;
+          return ListView.separated(
+            controller: commonController.scrollController,
+            physics: AlwaysScrollableScrollPhysics(
+              parent: isReply2Reply
+                  ? const ClampingScrollPhysics()
+                  : const BouncingScrollPhysics(),
+            ),
+            // 回复流（isReply2Reply）不是页面级列表，它挂在详情页右栏或
+            // 帖子详情里，页边距由父容器给；这里必须保持原样只留底部安全区，
+            // 否则手机端会凭空多出 8dp 横向缩进，观感与 16.8.8 不一致。
+            padding: isReply2Reply
+                ? EdgeInsets.only(bottom: bottomPadding)
+                : EdgeInsets.only(
+                    left: hPad,
+                    top: 8,
+                    right: hPad,
+                    bottom: 8 + bottomPadding,
+                  ),
+            itemCount: dataList.length + 1,
+            itemBuilder: (_, index) {
+              if (index == dataList.length) {
+                if (!commonController.isEnd && !commonController.isLoading) {
+                  commonController.setFooterState(LoadingState.loading());
+                  commonController.onGetData(false);
+                }
+                return Obx(
+                    () => footerWidget(commonController.footerState.value, () {
+                          commonController.isEnd = false;
+                          commonController.setFooterState(LoadingState.loading());
+                          commonController.onGetData(false);
+                        }));
+              } else {
+                return itemCard(
+                  dataList[index],
+                  isHomeCard: isHomeCard,
+                  isReply2Reply: isReply2Reply,
+                  isTopReply: isReply2Reply && index == 0,
+                  uid: uid,
+                  onBlock: commonController.onBlock,
+                  onReply: onReply,
+                  onDelete: commonController.postLikeDeleteFollow,
+                  onLike: commonController.onLike,
+                  onPM: commonController.onPM,
+                );
+              }
+            },
+            separatorBuilder: (_, index) => isReply2Reply
+                ? const Divider(height: 1)
+                : SizedBox(height: Breakpoints.cardGapOf(ctx)),
+          );
         },
-        separatorBuilder: (_, index) => isReply2Reply
-            ? const Divider(height: 1)
-            : const SizedBox(height: 10),
       );
   }
   return Container(

@@ -18,6 +18,8 @@ import '../../utils/storage_util.dart';
 import '../../utils/token_util.dart';
 import '../../utils/utils.dart';
 import '../../utils/app_theme.dart';
+import '../../utils/breakpoints.dart';
+import '../../components/adaptive_layout.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -201,15 +203,22 @@ class _LoginPageState extends State<LoginPage> {
             ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Align(
-          alignment: Utils.isPortrait(context)
-              ? Alignment.topCenter
-              : Alignment.center,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+      body: AdaptivePage(
+        useFormWidth: true,
+        alignment: Alignment.center,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+              horizontal: Breakpoints.bodyInsetOf(context, compact: 20),
+              vertical: 20),
+          child: Align(
+            // 紧凑区间（手机）保持原先从顶部起排；宽屏垂直居中，
+            // 避免表单卡片浮在左上角。判断只看窗口宽度，不看朝向。
+            alignment: Breakpoints.isCompact(context)
+                ? Alignment.topCenter
+                : Alignment.center,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
               SizedBox(
                 width: 500.0,
                 child: TextField(
@@ -341,7 +350,8 @@ class _LoginPageState extends State<LoginPage> {
                   child: const Text('登录'),
                 ),
               ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

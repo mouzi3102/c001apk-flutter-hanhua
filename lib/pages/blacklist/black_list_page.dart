@@ -10,9 +10,11 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../components/adaptive_layout.dart';
 import '../../components/cards/search_history_card.dart';
 import '../../pages/blacklist/black_list_controller.dart';
 import '../../utils/app_theme.dart';
+import '../../utils/breakpoints.dart';
 import '../../utils/date_util.dart';
 
 enum BlackListType { user, topic }
@@ -191,45 +193,84 @@ class _BlackListPageState extends State<BlackListPage> {
               preferredSize: Size.zero, child: Divider(height: 1)),
         ),
         body: _controller.dataList.isNotEmpty
-            ? SingleChildScrollView(
-                padding: EdgeInsets.only(
-                  top: 10,
-                  left: 10,
-                  right: 10,
-                  bottom: 10 + MediaQuery.of(context).padding.bottom,
-                ),
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics(),
-                ),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: _controller.dataList
-                      .map(
-                        (text) => SearchHistoryCard(
-                          text: text,
-                          onTap: () {
-                            try {
-                              Get.toNamed(
-                                  '/${_type == BlackListType.user ? 'u' : 't'}/$text');
-                            } catch (e) {
-                              try {
-                                Get.toNamed(
-                                    '/${_type == BlackListType.user ? 'u' : 't'}/${Uri.encodeComponent(text)}');
-                              } catch (e) {
-                                debugPrint('failed to view $text');
-                              }
-                            }
-                          },
-                          onLongPress: () => _controller.handleData(text, true),
-                        ),
-                      )
-                      .toList(),
-                ),
+            ? AdaptivePage(
+                maxWidth: Breakpoints.expandedContentMax,
+                child: _buildBlackList(context),
               )
             : const Center(
                 child: Text('暂无数据'),
               ),
+      ),
+    );
+  }
+
+  /// 黑名单条目列表。
+  ///
+  /// 窄屏（<1000）保持原来的 Wrap 流式标签排列；≥1000dp 双栏，每行两张，
+  /// 共用同一个滚动流。点击跳转、长按删除的逻辑保持原样，不在此改动。
+  Widget _buildBlackList(BuildContext context) {
+    final cards = _controller.dataList.map((text) {
+      return SearchHistoryCard(
+        text: text,
+        onTap: () {
+          try {
+            Get.toNamed(
+                '/${_type == BlackListType.user ? 'u' : 't'}/$text');
+          } catch (e) {
+            try {
+              Get.toNamed(
+                  '/${_type == BlackListType.user ? 'u' : 't'}/${Uri.encodeComponent(text)}');
+            } catch (e) {
+              debugPrint('failed to view $text');
+            }
+          }
+        },
+        onLongPress: () => _controller.handleData(text, true),
+      );
+    }).toList();
+
+    final bodyInset = Breakpoints.bodyInsetOf(context, compact: 10);
+    final padding = EdgeInsets.only(
+      top: 10,
+      left: bodyInset,
+      right: bodyInset,
+      bottom: 10 + MediaQuery.of(context).padding.bottom,
+    );
+    const physics = AlwaysScrollableScrollPhysics(
+      parent: BouncingScrollPhysics(),
+    );
+
+    if (Breakpoints.isTwoPane(context) && cards.length >= 2) {
+      final rows = <Widget>[];
+      for (var i = 0; i < cards.length; i += 2) {
+        rows.add(TwoColumnRow(
+          gutter: Breakpoints.isCompact(context)
+              ? 8
+              : Breakpoints.columnGapOf(context),
+          left: cards[i],
+          right: i + 1 < cards.length ? cards[i + 1] : null,
+        ));
+        if (i + 2 < cards.length) {
+          rows.add(const SizedBox(height: 8));
+        }
+      }
+      return SingleChildScrollView(
+        padding: padding,
+        physics: physics,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: rows,
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      padding: padding,
+      physics: physics,
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: cards,
       ),
     );
   }

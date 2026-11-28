@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../components/app_loading_indicator.dart';
 import 'package:get/get.dart' hide Response;
 
+import '../../components/adaptive_layout.dart';
 import '../../components/cards/message_first_card.dart';
 import '../../../components/small_refresh_indicator.dart';
 import '../../components/cards/message_header_card.dart';
@@ -14,6 +15,7 @@ import '../../logic/state/loading_state.dart';
 import '../../pages/message/message_controller.dart';
 import '../../pages/noitfication/notification_page.dart';
 import '../../utils/app_theme.dart';
+import '../../utils/breakpoints.dart';
 import '../../utils/extensions.dart';
 import '../../utils/global_data.dart';
 import '../../utils/storage_util.dart';
@@ -101,8 +103,9 @@ class _MessagePageState extends State<MessagePage>
         );
       case Success():
         List<Datum> dataList = loadingState.response as List<Datum>;
+        final bodyInset = Breakpoints.bodyInsetOf(context, compact: 10);
         return SliverPadding(
-          padding: const EdgeInsets.only(left: 10, right: 10, bottom: 10),
+          padding: EdgeInsets.only(left: bodyInset, right: bodyInset, bottom: 10),
           sliver: SliverList.separated(
             itemCount: dataList.length + 1,
             itemBuilder: (_, index) {
@@ -132,7 +135,8 @@ class _MessagePageState extends State<MessagePage>
                 );
               }
             },
-            separatorBuilder: (_, index) => const SizedBox(height: 10),
+            separatorBuilder: (_, index) =>
+                SizedBox(height: Breakpoints.cardGapOf(context)),
           ),
         );
     }
@@ -142,6 +146,30 @@ class _MessagePageState extends State<MessagePage>
         alignment: Alignment.center,
         padding: const EdgeInsets.all(10.0),
         child: const AppLoadingIndicator(),
+      ),
+    );
+  }
+
+  /// 顶部 5 个通知入口卡片；宽屏（>=1000dp）在 Row 里一行 5 列，
+  /// 窄屏仍按纵向列表排列。
+  Widget _thirdEntryCard(int index) {
+    return Obx(
+      () => messageThirdCard(
+        context,
+        _backgroundList[index],
+        _iconList[index],
+        _titleList[index],
+        _messageController.thirdList.getOrNull(index),
+        () {
+          if (GlobalData().isLogin) {
+            Get.toNamed('/notification',
+                arguments: {'type': NotificationType.values[index]});
+            int? count = _messageController.thirdList.getOrNull(index);
+            if (count != null && count > 0) {
+              _messageController.thirdList[index] = null;
+            }
+          }
+        },
       ),
     );
   }
@@ -158,6 +186,11 @@ class _MessagePageState extends State<MessagePage>
           : [AppTheme.lightBgGradientStart, AppTheme.lightBgGradientEnd],
     );
     final titleColor = isDark ? AppTheme.darkPrimary : AppTheme.lightPrimary;
+    // 宽屏（>=1000dp）5 个入口一行排开；其余宽度保持纵向列表。
+    final entryRow = Breakpoints.isTwoPane(context);
+    final bodyInset = Breakpoints.bodyInsetOf(context, compact: 10);
+    final cardGap = Breakpoints.cardGapOf(context);
+    final columnGap = Breakpoints.columnGapOf(context);
     return Scaffold(
       appBar: AppBar(
         title: const Text('我的'),
@@ -180,53 +213,57 @@ class _MessagePageState extends State<MessagePage>
       ),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Obx(
-              () => MessageHeaderCard(
-                userInfo: _messageController.userInfo.value,
-                onLogin: () async {
-                  if ((await Get.toNamed('/login')) == true) {
-                    _onRefresh();
-                  }
-                },
-                onLogout: () {
-                  showDialog(
-                      context: context,
-                      builder: (context) {
-                        return AlertDialog(
-                          title: const Text('确定退出登录？'),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Get.back(),
-                              child: const Text('取消'),
-                            ),
-                            TextButton(
-                              onPressed: () {
-                                _messageController.firstList.clear();
-                                _messageController.thirdList.clear();
+          AdaptivePage(
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                  horizontal: Breakpoints.bodyInsetOf(context, compact: 12),
+                  vertical: 8),
+              child: Obx(
+                () => MessageHeaderCard(
+                  userInfo: _messageController.userInfo.value,
+                  onLogin: () async {
+                    if ((await Get.toNamed('/login')) == true) {
+                      _onRefresh();
+                    }
+                  },
+                  onLogout: () {
+                    showDialog(
+                        context: context,
+                        builder: (context) {
+                          return AlertDialog(
+                            title: const Text('确定退出登录？'),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Get.back(),
+                                child: const Text('取消'),
+                              ),
+                              TextButton(
+                                onPressed: () {
+                                  _messageController.firstList.clear();
+                                  _messageController.thirdList.clear();
 
-                                GStorage.setUid('');
-                                GStorage.setUsername('');
-                                GStorage.setToken('');
-                                GStorage.setUserAvatar('');
-                                GStorage.setLevel(0);
-                                GStorage.setExp(0);
-                                GStorage.setNextExp(1);
-                                GStorage.setIsLogin(false);
-                                _messageController
-                                    .setLoadingState(LoadingState.loading());
-                                _messageController
-                                    .setFooterState(LoadingState.empty());
-                                Get.back();
-                                Get.forceAppUpdate();
-                              },
-                              child: const Text('确定'),
-                            ),
-                          ],
-                        );
-                      });
-                },
+                                  GStorage.setUid('');
+                                  GStorage.setUsername('');
+                                  GStorage.setToken('');
+                                  GStorage.setUserAvatar('');
+                                  GStorage.setLevel(0);
+                                  GStorage.setExp(0);
+                                  GStorage.setNextExp(1);
+                                  GStorage.setIsLogin(false);
+                                  _messageController
+                                      .setLoadingState(LoadingState.loading());
+                                  _messageController
+                                      .setFooterState(LoadingState.empty());
+                                  Get.back();
+                                  Get.forceAppUpdate();
+                                },
+                                child: const Text('确定'),
+                              ),
+                            ],
+                          );
+                        });
+                  },
+                ),
               ),
             ),
           ),
@@ -241,59 +278,94 @@ class _MessagePageState extends State<MessagePage>
                   return Future.value();
                 }
               },
-              child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics(),
-                ),
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.all(10),
-                    sliver: SliverList.separated(
-                      itemCount: 7,
-                      itemBuilder: (context, index) {
-                        if (index == 0) {
-                          return Obx(
+              child: AdaptivePage(
+                child: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics(),
+                  ),
+                  slivers: [
+                    if (entryRow) ...[
+                      SliverPadding(
+                        padding: EdgeInsets.only(
+                            left: bodyInset,
+                            right: bodyInset,
+                            top: 10,
+                            bottom: 10),
+                        sliver: SliverToBoxAdapter(
+                          child: Obx(
                             () => messageFirstCard(
                               GlobalData().isLogin,
                               context,
                               _messageController.firstList,
                             ),
-                          );
-                        } else if (index == 1) {
-                          return messageSeconfCard(GlobalData().isLogin, context);
-                        } else if (index >= 2 && index <= 6) {
-                          return Obx(
-                            () => messageThirdCard(
-                              context,
-                              _backgroundList[index - 2],
-                              _iconList[index - 2],
-                              _titleList[index - 2],
-                              _messageController.thirdList.getOrNull(index - 2),
-                              () {
-                                if (GlobalData().isLogin) {
-                                  Get.toNamed('/notification', arguments: {
-                                    'type': NotificationType.values[index - 2]
-                                  });
-                                  int? count = _messageController.thirdList
-                                      .getOrNull(index - 2);
-                                  if (count != null && count > 0) {
-                                    _messageController.thirdList[index - 2] =
-                                        null;
-                                  }
-                                }
-                              },
+                          ),
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: EdgeInsets.only(
+                            left: bodyInset,
+                            right: bodyInset,
+                            top: 0,
+                            bottom: 10),
+                        sliver: SliverToBoxAdapter(
+                          child:
+                              messageSeconfCard(GlobalData().isLogin, context),
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: EdgeInsets.only(
+                            left: bodyInset,
+                            right: bodyInset,
+                            top: 0,
+                            bottom: 10),
+                        sliver: SliverToBoxAdapter(
+                          child: IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (var i = 0; i < 5; i++) ...[
+                                  if (i > 0) SizedBox(width: columnGap),
+                                  Expanded(child: _thirdEntryCard(i)),
+                                ],
+                              ],
                             ),
-                          );
-                        }
-                        return const SizedBox();
-                      },
-                      separatorBuilder: (_, index) => const SizedBox(height: 10),
-                    ),
-                  ),
-                  if (GlobalData().isLogin)
-                    Obx(() =>
-                        _buildMessage(_messageController.loadingState.value)),
-                ],
+                          ),
+                        ),
+                      ),
+                    ] else
+                      SliverPadding(
+                        padding: EdgeInsets.only(
+                            left: bodyInset,
+                            right: bodyInset,
+                            top: 10,
+                            bottom: 10),
+                        sliver: SliverList.separated(
+                          itemCount: 7,
+                          itemBuilder: (context, index) {
+                            if (index == 0) {
+                              return Obx(
+                                () => messageFirstCard(
+                                  GlobalData().isLogin,
+                                  context,
+                                  _messageController.firstList,
+                                ),
+                              );
+                            } else if (index == 1) {
+                              return messageSeconfCard(
+                                  GlobalData().isLogin, context);
+                            } else {
+                              return _thirdEntryCard(index - 2);
+                            }
+                          },
+                          separatorBuilder: (_, __) =>
+                              SizedBox(height: cardGap),
+                        ),
+                      ),
+                    if (GlobalData().isLogin)
+                      Obx(() =>
+                          _buildMessage(_messageController.loadingState.value)),
+                  ],
+                ),
               ),
             ),
           ),

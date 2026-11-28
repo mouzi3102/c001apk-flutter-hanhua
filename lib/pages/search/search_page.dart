@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../components/adaptive_layout.dart';
 import '../../components/cards/search_history_card.dart';
 import '../../pages/search/search_page_controller.dart';
 import '../../utils/app_theme.dart';
+import '../../utils/breakpoints.dart';
 import '../../utils/extensions.dart';
 
 class SearchPage extends StatefulWidget {
@@ -60,9 +62,13 @@ class _SearchPageState extends State<SearchPage> {
             gradient: AppTheme.appBarGradient(Theme.of(context).brightness),
           ),
         ),
-        title: TextField(
-          focusNode: _focusNode,
-          onTap: () => _focusNode.requestFocus(),
+        title: Center(
+          child: ConstrainedBox(
+            constraints:
+                BoxConstraints(maxWidth: Breakpoints.formContentMax),
+            child: TextField(
+              focusNode: _focusNode,
+              onTap: () => _focusNode.requestFocus(),
           controller: _controller,
           style: TextStyle(
             fontSize: 16,
@@ -99,9 +105,11 @@ class _SearchPageState extends State<SearchPage> {
           ),
           textInputAction: TextInputAction.search,
           autofocus: true,
-          onSubmitted: (value) {
-            onSearch(value);
-          },
+              onSubmitted: (value) {
+                onSearch(value);
+              },
+            ),
+          ),
         ),
         actions: [
           StreamBuilder(
@@ -133,12 +141,14 @@ class _SearchPageState extends State<SearchPage> {
         ),
       ),
       body: Obx(() => _searchPageController.historyList.isNotEmpty
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const SizedBox(width: 10),
+          ? AdaptivePage(
+              useFormWidth: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                    SizedBox(width: Breakpoints.bodyInsetOf(context, compact: 10)),
                     const Expanded(
                       flex: 1,
                       child: Text(
@@ -175,8 +185,8 @@ class _SearchPageState extends State<SearchPage> {
                 ),
                 SingleChildScrollView(
                   padding: EdgeInsets.only(
-                    left: 10,
-                    right: 10,
+                    left: Breakpoints.bodyInsetOf(context, compact: 10),
+                    right: Breakpoints.bodyInsetOf(context, compact: 10),
                     bottom: 10 + MediaQuery.of(context).padding.bottom,
                   ),
                   physics: const AlwaysScrollableScrollPhysics(
@@ -201,7 +211,8 @@ class _SearchPageState extends State<SearchPage> {
                         .toList(),
                   ),
                 ),
-              ],
+                ],
+              ),
             )
           : const SizedBox()),
     );

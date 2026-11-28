@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 
+import '../../components/adaptive_layout.dart';
 import '../../components/cards/feed_card.dart';
 import '../../components/cards/search_history_card.dart';
 import '../../logic/backup/fav_cloud_sync.dart';
@@ -10,6 +11,7 @@ import '../../logic/backup/search_history_sync.dart';
 import '../../logic/backup/webdav_client.dart';
 import '../../pages/history/history_controller.dart';
 import '../../utils/app_theme.dart';
+import '../../utils/breakpoints.dart';
 import '../../utils/storage_util.dart';
 
 // ignore: constant_identifier_names
@@ -36,8 +38,7 @@ class _HistoryPageState extends State<HistoryPage> {
 
   String get _pageTitle => _type == HistoryType.Favorite ? '收藏' : '历史记录';
 
-  String get _searchHint =>
-      _type == HistoryType.Favorite ? '搜索收藏内容' : '搜索浏览历史';
+  String get _searchHint => _type == HistoryType.Favorite ? '搜索收藏内容' : '搜索浏览历史';
 
   @override
   void initState() {
@@ -248,8 +249,9 @@ class _HistoryPageState extends State<HistoryPage> {
   /// 搜索记录面板：记录 chip + 同步 / 清空入口
   Widget _buildSearchHistoryPanel(BuildContext context) {
     final records = _controller.records;
+    final bodyInset = Breakpoints.bodyInsetOf(context, compact: 16);
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      padding: EdgeInsets.fromLTRB(bodyInset, 12, bodyInset, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -306,8 +308,8 @@ class _HistoryPageState extends State<HistoryPage> {
                       text: text,
                       onTap: () {
                         _searchController.text = text;
-                        _searchController
-                            .selection = TextSelection.fromPosition(
+                        _searchController.selection =
+                            TextSelection.fromPosition(
                           TextPosition(offset: text.length),
                         );
                         _controller.setQuery(text);
@@ -337,8 +339,9 @@ class _HistoryPageState extends State<HistoryPage> {
 
   /// 结果数量提示条
   Widget _buildResultBar(BuildContext context, int count) {
+    final bodyInset = Breakpoints.bodyInsetOf(context, compact: 14);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+      padding: EdgeInsets.fromLTRB(bodyInset, 8, bodyInset, 0),
       child: Align(
         alignment: Alignment.centerLeft,
         child: Text(
@@ -398,10 +401,9 @@ class _HistoryPageState extends State<HistoryPage> {
             context: context,
             builder: (context) => AlertDialog(
               title: const Text('确定清除全部浏览历史？'),
-              content: Text(
-                  HistoryCloudSync.clientFromSettings() == null
-                      ? '将清空本机全部浏览历史。'
-                      : '将清空本机与云端的全部浏览历史（其他设备同步后也会清空）。'),
+              content: Text(HistoryCloudSync.clientFromSettings() == null
+                  ? '将清空本机全部浏览历史。'
+                  : '将清空本机与云端的全部浏览历史（其他设备同步后也会清空）。'),
               actions: [
                 TextButton(
                   onPressed: () => Get.back(),
@@ -477,8 +479,8 @@ class _HistoryPageState extends State<HistoryPage> {
               Expanded(
                 child: ListView.separated(
                   padding: EdgeInsets.only(
-                    left: 10,
-                    right: 10,
+                    left: Breakpoints.bodyInsetOf(context, compact: 10),
+                    right: Breakpoints.bodyInsetOf(context, compact: 10),
                     top: 10,
                     bottom: 10 + MediaQuery.of(context).padding.bottom,
                   ),
@@ -515,7 +517,7 @@ class _HistoryPageState extends State<HistoryPage> {
             bottom: const PreferredSize(
                 preferredSize: Size.zero, child: Divider(height: 1)),
           ),
-          body: body,
+          body: AdaptivePage(child: body),
         );
       },
     );

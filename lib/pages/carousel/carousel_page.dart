@@ -47,6 +47,12 @@ class _CarouselPageState extends State<CarouselPage>
     super.dispose();
   }
 
+  /// 混合列表（图标宫格 / 横滑卡 / 动态卡）不做双栏；
+  /// commonBody 内部已自算页边距与 840 限宽居中，外层不再套 AdaptiveContent。
+  Widget _buildBody(CarouselController controller) {
+    return commonBody(controller, isHomeCard: widget.isHomeCard);
+  }
+
   @override
   Widget build(BuildContext context) {
     return GetBuilder(
@@ -78,10 +84,7 @@ class _CarouselPageState extends State<CarouselPage>
                                   .toList()),
                     ),
                     body: controller.iconTabLinkGridCard == null
-                        ? commonBody(
-                            controller,
-                            isHomeCard: widget.isHomeCard,
-                          )
+                        ? _buildBody(controller)
                         : TabBarView(
                             controller: _tabController,
                             children: controller.iconTabLinkGridCard!.entities!
@@ -94,26 +97,13 @@ class _CarouselPageState extends State<CarouselPage>
                                 )
                                 .toList()),
                   )
-                : commonBody(
-                    controller,
-                    isHomeCard: widget.isHomeCard,
-                  )
+                : _buildBody(controller)
             : _isInit
                 ? Scaffold(
                     appBar: AppTheme.gradientAppBar(context: context),
-                    body: Center(
-                      child: commonBody(
-                        controller,
-                        isHomeCard: widget.isHomeCard,
-                      ),
-                    ),
+                    body: _buildBody(controller),
                   )
-                : Center(
-                    child: commonBody(
-                      controller,
-                      isHomeCard: widget.isHomeCard,
-                    ),
-                  ),
+                : _buildBody(controller),
       ),
     );
   }

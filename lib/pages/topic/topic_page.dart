@@ -15,6 +15,7 @@ import '../../utils/extensions.dart';
 import '../../utils/global_data.dart';
 import '../../utils/menu_labels.dart';
 import '../../utils/app_theme.dart';
+import '../../utils/breakpoints.dart';
 import '../../utils/storage_util.dart';
 import '../../utils/utils.dart';
 import '../../components/frosted_fab.dart';
@@ -94,25 +95,46 @@ class _TopicPageState extends State<TopicPage> with TickerProviderStateMixin {
   Widget _buildBody(LoadingState topicState) {
     switch (topicState) {
       case Empty():
-        return GestureDetector(
+        return _buildPlaceholder(
           onTap: _topicController.onReGetTopicData,
-          child: Container(
-            alignment: Alignment.center,
-            padding: const EdgeInsets.all(10.0),
-            child: const Text('暂无数据'),
-          ),
+          child: const Text('暂无数据'),
         );
       case Error():
-        return GestureDetector(
+        return _buildPlaceholder(
           onTap: _topicController.onReGetTopicData,
-          child: Container(
-            alignment: Alignment.center,
-            padding: const EdgeInsets.all(10.0),
-            child: Text(topicState.errMsg),
-          ),
+          child: Text(topicState.errMsg),
         );
     }
     return const PageLoadingIndicator();
+  }
+
+  /// 空态 / 错误态占位：在可用高度内垂直居中，左右留白取同一个页面 token。
+  /// 旧实现是 `Container(alignment: center, padding: all(10))`，宽屏上内容
+  /// 只占顶部一小条、下方留下大片空白；这里用 LayoutBuilder + minHeight 撑满
+  /// 可用高度后再居中。手机（<600）分支数值与改前一致。
+  Widget _buildPlaceholder({
+    required Function() onTap,
+    required Widget child,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: Breakpoints.pageInsetOf(context, compact: 10),
+                  vertical: 10,
+                ),
+                child: child,
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   /// 点击胶囊刷新按钮：回到顶部并刷新当前 tab

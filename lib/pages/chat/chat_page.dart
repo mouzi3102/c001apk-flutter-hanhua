@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -12,6 +11,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../components/adaptive_layout.dart';
 import '../../components/cards/chat_card.dart';
 import '../../components/cards/chat_time_card.dart';
 import '../../components/common_body.dart';
@@ -115,16 +115,25 @@ class _ChatPageState extends State<ChatPage> {
                 }
               },
               itemBuilder: (context) => ChatMenuType.values
-                  .map((item) =>
-                      PopupMenuItem(value: item, child: Text(MenuLabels.of(item))))
+                  .map((item) => PopupMenuItem(
+                      value: item, child: Text(MenuLabels.of(item))))
                   .toList())
         ],
       ),
       body: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Expanded(child: _buildList()),
-          _buildInputView(),
+          // 消息列限宽 780 居中，避免一行文字跑满宽屏；气泡最大宽度仍按比例。
+          Expanded(
+            child: AdaptivePage(
+              useFormWidth: true,
+              child: _buildList(),
+            ),
+          ),
+          AdaptivePage(
+            useFormWidth: true,
+            child: _buildInputView(),
+          ),
           _buildPanelContainer(),
         ],
       ),
@@ -268,11 +277,11 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Widget _buildEmojiPickerPanel() {
-    double height = 300;
-    final keyboardHeight = _controller.keyboardHeight;
-    if (keyboardHeight != 0) {
-      height = max(200, keyboardHeight);
-    }
+    final height = EmotePanel.resolveHeight(
+      context,
+      keyboardHeight: _controller.keyboardHeight,
+      fallback: 300,
+    );
 
     return Container(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).padding.bottom),

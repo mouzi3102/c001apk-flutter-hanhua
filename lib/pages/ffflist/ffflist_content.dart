@@ -58,6 +58,8 @@ class _FFFListContentState extends State<FFFListContent> {
 
   @override
   Widget build(BuildContext context) {
+    // 收藏/关注/粉丝等混合列表不做双栏；commonBody 单栏分支已自算
+    // 页边距与 840 限宽居中，外层不再套 AdaptiveContent，避免双重留白。
     return commonBody(_fffController);
   }
 }

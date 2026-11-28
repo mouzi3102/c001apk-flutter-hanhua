@@ -140,6 +140,10 @@ class _SearchResultContentState extends State<SearchResultContent>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return commonBody(_searchController);
+    // 动态流在宽屏双栏；应用/游戏/话题/数码/用户为行卡单栏。
+    // commonBody 两个分支都已自算页边距与限宽，外层不再套 AdaptiveContent：
+    // 双栏套限宽会把两栏挤成 406，单栏套限宽则与内层自算形成双重留白。
+    final isFeed = widget.searchContentType == SearchContentType.FEED;
+    return commonBody(_searchController, twoColumn: isFeed);
   }
 }

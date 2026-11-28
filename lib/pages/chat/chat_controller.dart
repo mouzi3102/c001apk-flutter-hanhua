@@ -9,6 +9,7 @@ import '../../logic/model/login/login_response.dart';
 import '../../logic/network/network_repo.dart';
 import '../../logic/state/loading_state.dart';
 import '../../pages/common/common_controller.dart';
+import '../../pages/noitfication/notification_controller.dart';
 import '../../utils/emoji_text_controller.dart';
 import '../../utils/extensions.dart';
 
@@ -101,9 +102,20 @@ class ChatController extends CommonController {
         List<Datum> dataList = loadingState.value is Success
             ? (loadingState.value as Success).response
             : <Datum>[];
-        dataList = (data.data ?? <Datum>[]) + dataList;
+        // 入列前把可能残留的输入侧 PUA 占位字符解码回 `[名字]`，
+        // 交给 htmlText 统一做表情出图；纯文本经过 decode 保持不变。
+        final List<Datum> appended = (data.data ?? <Datum>[]).map((item) {
+          if (!item.message.isNullOrEmpty) {
+            item.message = EmojiCodec.decode(item.message!);
+          }
+          return item;
+        }).toList();
+        dataList = appended + dataList;
         loadingState.value = LoadingState.success(dataList);
         editingController.clear();
+        // 会话列表是常驻的（Get.put 不随页面销毁），发完消息必须让它重新拉一次，
+        // 否则退回「私信」菜单看到的还是发送前的那句预览和时间。
+        _refreshConversationList();
         await Future.delayed(const Duration(milliseconds: 500));
         await animateToTop();
       }
@@ -111,6 +123,20 @@ class ChatController extends CommonController {
       SmartDialog.dismiss();
       debugPrint(e.toString());
     }
+  }
+
+  /// 让「私信」列表刷新：重新拉第一页，会话预览、时间、未读角标一起更新。
+  ///
+  /// 只刷新真正挂着的列表（它自己的 tag 是 NotificationType.MESSAGE.name）；
+  /// 从其他入口进聊天的场景下没注册，就直接跳过。
+  void _refreshConversationList() {
+    const tag = 'MESSAGE';
+    if (!Get.isRegistered<NotificationController>(tag: tag)) {
+      return;
+    }
+    final controller = Get.find<NotificationController>(tag: tag);
+    controller.onReset();
+    controller.onGetData();
   }
 
   void setShowEmoji(bool showEmojiPanel) {

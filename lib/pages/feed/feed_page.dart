@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import '../../components/app_loading_indicator.dart';
 import 'package:flutter/rendering.dart';
@@ -10,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../components/cards/feed_reply_card.dart';
 import '../../../components/small_refresh_indicator.dart';
+import '../../components/adaptive_layout.dart';
 import '../../components/cards/icon_mini_scroll_card.dart';
 import '../../components/feed_article_body.dart';
 import '../../components/footer.dart';
@@ -21,6 +20,7 @@ import '../../logic/state/loading_state.dart';
 import '../../pages/feed/feed_controller.dart';
 import '../../pages/feed/reply/reply_dialog.dart' show ReplyType;
 import '../../pages/feed/reply/reply_page.dart';
+import '../../utils/breakpoints.dart';
 import '../../utils/device_util.dart';
 import '../../utils/extensions.dart';
 import '../../utils/global_data.dart';
@@ -47,6 +47,11 @@ class _FeedPageState extends State<FeedPage> with TickerProviderStateMixin {
   AnimationController? _fabAnimationCtr;
   late bool _isFabVisible = true;
   late final _scrollController = ScrollController();
+  // 宽屏两栏时右侧回复栏独立滚动：同一个 ScrollController 不能同时挂到
+  // 两个 ScrollView 上，否则 .position / .offset 会抛
+  // "ScrollController attached to multiple scroll views"，回顶按钮和滚动
+  // 方向监听都会失效甚至崩溃。
+  late final _replyScrollController = ScrollController();
 
   @override
   void initState() {
@@ -85,6 +90,7 @@ class _FeedPageState extends State<FeedPage> with TickerProviderStateMixin {
   void dispose() {
     _scrollController.removeListener(() {});
     _scrollController.dispose();
+    _replyScrollController.dispose();
     _fabAnimationCtr?.dispose();
     Get.delete<FeedController>(tag: _id + _random);
     super.dispose();
@@ -238,7 +244,7 @@ class _FeedPageState extends State<FeedPage> with TickerProviderStateMixin {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (!Utils.isWideLandscape(context)) const Divider(height: 1),
+            if (!Breakpoints.isTwoPane(context)) const Divider(height: 1),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
@@ -603,10 +609,11 @@ class _FeedPageState extends State<FeedPage> with TickerProviderStateMixin {
                   _feedController.onReset();
                   await _feedController.onGetData();
                 },
-                child: Utils.isWideLandscape(context)
-                    ? Row(children: [
-                        Expanded(
-                            child: CustomScrollView(
+                child: Breakpoints.isTwoPane(context)
+                    ? AdaptiveTwoPane(
+                        primaryWidth: 400,
+                        secondaryMaxWidth: 880,
+                        primary: CustomScrollView(
                           controller: _scrollController,
                           physics: const AlwaysScrollableScrollPhysics(
                             parent: BouncingScrollPhysics(),
@@ -619,11 +626,9 @@ class _FeedPageState extends State<FeedPage> with TickerProviderStateMixin {
                                 : _buildFeedContent(
                                     _feedController.feedState.value),
                           ],
-                        )),
-                        const VerticalDivider(width: 1),
-                        Expanded(
-                            child: CustomScrollView(
-                          controller: _scrollController,
+                        ),
+                        secondary: CustomScrollView(
+                          controller: _replyScrollController,
                           physics: const AlwaysScrollableScrollPhysics(
                             parent: BouncingScrollPhysics(),
                           ),
@@ -631,26 +636,30 @@ class _FeedPageState extends State<FeedPage> with TickerProviderStateMixin {
                             _buildPinWidget(),
                             _buildFeedReply(_feedController.loadingState.value),
                           ],
-                        )),
-                      ])
-                    : CustomScrollView(
-                        controller: _scrollController,
-                        physics: const AlwaysScrollableScrollPhysics(
-                          parent: BouncingScrollPhysics(),
                         ),
-                        slivers: [
-                          _feedController.articleList.isNullOrEmpty
-                              ? SliverToBoxAdapter(
-                                  child: _buildFeedContent(
-                                      _feedController.feedState.value))
-                              : _buildFeedContent(
-                                  _feedController.feedState.value),
-                          _buildPinWidget(),
-                          _buildFeedReply(_feedController.loadingState.value),
-                        ],
+                      )
+                    : AdaptivePage(
+                        child: CustomScrollView(
+                          controller: _scrollController,
+                          physics: const AlwaysScrollableScrollPhysics(
+                            parent: BouncingScrollPhysics(),
+                          ),
+                          slivers: [
+                            _feedController.articleList.isNullOrEmpty
+                                ? SliverToBoxAdapter(
+                                    child: _buildFeedContent(
+                                        _feedController.feedState.value))
+                                : _buildFeedContent(
+                                    _feedController.feedState.value),
+                            _buildPinWidget(),
+                            _buildFeedReply(_feedController.loadingState.value),
+                          ],
+                        ),
                       ),
               )
-            : Center(child: _buildFeedContent(_feedController.feedState.value)),
+            : AdaptivePage(
+                child: Center(
+                    child: _buildFeedContent(_feedController.feedState.value))),
       ),
     );
   }

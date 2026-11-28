@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import '../../../../components/adaptive_layout.dart';
 import '../../../../components/app_loading_indicator.dart';
 import 'package:get/get.dart' hide Response;
 
@@ -13,6 +14,7 @@ import '../../../../logic/model/check_update/check_update.dart';
 import '../../../../logic/model/check_update/datum.dart';
 import '../../../../logic/state/loading_state.dart';
 import '../../../../pages/home/app/app_list_controller.dart';
+import '../../../../utils/breakpoints.dart';
 import '../../../../utils/extensions.dart';
 import '../../../../utils/token_util.dart';
 import '../../../../utils/app_theme.dart';
@@ -90,52 +92,80 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
   Widget _buildBody() {
     switch (_loadingState) {
       case Empty():
-        return GestureDetector(
+        return _buildPlaceholder(
           onTap: () {
             setState(() => _loadingState = LoadingState.loading());
             _getData();
           },
-          child: const Padding(
-            padding: EdgeInsets.all(10.0),
-            child: Text('暂无数据'),
-          ),
+          child: const Text('暂无数据'),
         );
       case Error():
-        return GestureDetector(
+        return _buildPlaceholder(
           onTap: () {
             setState(() => _loadingState = LoadingState.loading());
             _getData();
           },
-          child: Padding(
-            padding: const EdgeInsets.all(10.0),
-            child: Text((_loadingState as Error).errMsg),
-          ),
+          child: Text((_loadingState as Error).errMsg),
         );
       case Success():
         List<Datum> dataList =
             (_loadingState as Success).response as List<Datum>;
-        return ListView.separated(
-          physics: const AlwaysScrollableScrollPhysics(
-            parent: BouncingScrollPhysics(),
-          ),
-          padding: EdgeInsets.only(
-              left: 10,
+        // 单栏列表外壳：宽屏左右各 32/24 页边距并按 840 居中；列表自身横向
+        // 内边距宽屏归 0（避免 32 + 10 双层留白），手机沿用历史值 10。
+        return AdaptivePage(
+          child: ListView.separated(
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
+            padding: EdgeInsets.only(
+              left: Breakpoints.bodyInsetOf(context, compact: 10),
               top: 10,
-              right: 10,
-              bottom: 10 + MediaQuery.of(context).padding.bottom),
-          itemCount: dataList.length,
-          itemBuilder: (_, index) {
-            int pos = _packageNames.indexOf(dataList[index].packageName ?? '');
-            return AppUpdateCard(
-              data: dataList[index],
-              versionName: pos < 0 ? null : _versionNames[pos],
-              versionCode: pos < 0 ? null : _versionCodes[pos],
-            );
-          },
-          separatorBuilder: (_, index) => const SizedBox(height: 10),
+              right: Breakpoints.bodyInsetOf(context, compact: 10),
+              bottom: 10 + MediaQuery.of(context).padding.bottom,
+            ),
+            itemCount: dataList.length,
+            itemBuilder: (_, index) {
+              int pos =
+                  _packageNames.indexOf(dataList[index].packageName ?? '');
+              return AppUpdateCard(
+                data: dataList[index],
+                versionName: pos < 0 ? null : _versionNames[pos],
+                versionCode: pos < 0 ? null : _versionCodes[pos],
+              );
+            },
+            separatorBuilder: (_, index) => const SizedBox(height: 10),
+          ),
         );
     }
     return const PageLoadingIndicator();
+  }
+
+  /// 空态 / 错误态占位：在可用高度内垂直居中，左右留白取同一个页面 token。
+  /// 旧实现是 `Padding(all: 10)`，宽屏上内容只占顶部一小条、下方留下大片
+  /// 空白；手机（<600）分支数值与改前一致。
+  Widget _buildPlaceholder({
+    required Function() onTap,
+    required Widget child,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: Breakpoints.pageInsetOf(context, compact: 10),
+                  vertical: 10,
+                ),
+                child: child,
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   @override

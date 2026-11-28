@@ -124,6 +124,8 @@ class _TopicContentState extends State<TopicContent>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return commonBody(_topicController);
+    // 双栏页不能再套 AdaptiveContent：外层 840 限宽会把两栏挤成 406。
+    // commonBody 双栏分支已自算左右 32/24 页边距与 16 栏间距。
+    return commonBody(_topicController, twoColumn: true);
   }
 }

@@ -97,7 +97,8 @@ class _HomeFeedPageState extends State<HomeFeedPage>
   Widget build(BuildContext context) {
     super.build(context);
     return Scaffold(
-      body: commonBody(_homeFeedController),
+      // 首页信息流：>=1000dp 横屏双栏卡片，窄屏保持单栏
+      body: commonBody(_homeFeedController, twoColumn: true),
     );
   }
 }

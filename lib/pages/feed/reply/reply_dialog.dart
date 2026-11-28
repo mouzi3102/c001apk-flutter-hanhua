@@ -593,22 +593,24 @@ class _ReplyDialogState extends State<ReplyDialog> with WidgetsBindingObserver {
             duration: const Duration(milliseconds: 300),
             child: Container(
               width: double.infinity,
-              // height: _keyBoardKey.currentState?.selected == true
-              //     ? (keyboardHeight > _keyboardHeight
-              //         ? keyboardHeight
-              //         : _keyboardHeight)
-              // : _emoteHeight,
               padding: EdgeInsets.only(
                   bottom: MediaQuery.of(context).padding.bottom),
-              child: EmotePanel(
-                index: 1,
-                onClick: (emoji) {
-                  _onChooseEmote(emoji);
-                  if (!_enablePublish) {
-                    _enablePublish = true;
-                    _publishStream.add(true);
-                  }
-                },
+              child: SizedBox(
+                height: EmotePanel.resolveHeight(
+                  context,
+                  keyboardHeight: _keyboardHeight,
+                  fallback: 200,
+                ),
+                child: EmotePanel(
+                  index: 1,
+                  onClick: (emoji) {
+                    _onChooseEmote(emoji);
+                    if (!_enablePublish) {
+                      _enablePublish = true;
+                      _publishStream.add(true);
+                    }
+                  },
+                ),
               ),
             ),
           ),

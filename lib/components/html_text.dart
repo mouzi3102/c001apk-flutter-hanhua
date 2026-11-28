@@ -17,6 +17,8 @@ Widget htmlText(
   Function? onClick,
   Function? onShowTotalReply,
   Function? onViewFan,
+  int? maxLines,
+  TextOverflow? textOverflow,
 }) {
   String? htmlConvert;
   if (GStorage.showEmoji) {
@@ -39,8 +41,18 @@ Widget htmlText(
     );
   }
 
+  String htmlToRender = htmlConvert ?? html;
+  // 单行/多行截断：复用 fwfh 内置的 max-lines + text-overflow，
+  // 不另起一套表情渲染；不传时保持默认（不限制行数）。
+  if (maxLines != null) {
+    final String overflow =
+        textOverflow == TextOverflow.ellipsis ? 'ellipsis' : 'clip';
+    htmlToRender =
+        '<div style="max-lines:$maxLines; text-overflow:$overflow">$htmlToRender</div>';
+  }
+
   return HtmlWidget(
-    htmlConvert ?? html,
+    htmlToRender,
     onTapUrl: (url) {
       if (url.isEmpty) {
         if (onClick != null) {

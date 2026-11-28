@@ -102,6 +102,8 @@ class _AppContentState extends State<AppContent>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    // commonBody 内部已自算页边距与 840 限宽居中，外层不再套 AdaptiveContent，
+    // 否则就是「外层限宽 + 内层自算」的双重留白（宽屏左右各多出一条）。
     return commonBody(_appController);
   }
 }

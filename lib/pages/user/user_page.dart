@@ -8,6 +8,8 @@ import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../components/adaptive_layout.dart';
+import '../../utils/breakpoints.dart';
 import '../../components/cards/user_info_card.dart';
 import '../../../components/small_refresh_indicator.dart';
 import '../../components/footer.dart';
@@ -121,11 +123,12 @@ class _UserPageState extends State<UserPage> {
         );
       case Success():
         List<Datum> dataList = loadingState.response as List<Datum>;
+        final bodyInset = Breakpoints.bodyInsetOf(context, compact: 10);
         return SliverPadding(
           padding: EdgeInsets.only(
-              left: 10,
+              left: bodyInset,
               top: 10,
-              right: 10,
+              right: bodyInset,
               bottom: 10 + MediaQuery.of(context).padding.bottom),
           sliver: SliverList.separated(
             itemCount: dataList.length + 1,
@@ -152,7 +155,8 @@ class _UserPageState extends State<UserPage> {
                 );
               }
             },
-            separatorBuilder: (_, index) => const SizedBox(height: 10),
+            separatorBuilder: (_, index) =>
+                SizedBox(height: Breakpoints.cardGapOf(context)),
           ),
         );
     }
@@ -189,24 +193,70 @@ class _UserPageState extends State<UserPage> {
                 }
               },
               child: _userController.userState.value is Success
-                  ? CustomScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(
-                        parent: BouncingScrollPhysics(),
+                  ? _buildBody()
+                  : AdaptivePage(
+                      child: Center(
+                        child: _buildUserInfo(_userController.userState.value),
                       ),
-                      slivers: [
-                        SliverToBoxAdapter(
-                          child:
-                              _buildUserInfo(_userController.userState.value),
-                        ),
-                        _buildUserFeed(_userController.loadingState.value),
-                      ],
-                    )
-                  : Center(
-                      child: _buildUserInfo(_userController.userState.value),
                     ),
             ),
           ),
           _header(),
+        ],
+      ),
+    );
+  }
+
+  /// 我的页正文：宽屏把「个人资料」和「消息流」分成左右两栏，
+  /// 左侧资料固定 360dp，右侧消息流吃掉剩余宽度。
+  ///
+  /// 旧版整页按 840 居中，1200dp 平板上左右各空出 100 多 dp，
+  /// 资料卡和消息卡还都被挤成窄条。分栏后没有空白带，两栏各司其职。
+  Widget _buildBody() {
+    final AlwaysScrollableScrollPhysics physics = const AlwaysScrollableScrollPhysics(
+      parent: BouncingScrollPhysics(),
+    );
+
+    if (!Breakpoints.isTwoPane(context)) {
+      return AdaptivePage(
+        child: CustomScrollView(
+          physics: physics,
+          slivers: [
+            SliverToBoxAdapter(
+              child: _buildUserInfo(_userController.userState.value),
+            ),
+            _buildUserFeed(_userController.loadingState.value),
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 360,
+            child: SingleChildScrollView(
+              physics: physics,
+              child: _buildUserInfo(_userController.userState.value),
+            ),
+          ),
+          Container(
+            width: 1,
+            margin: const EdgeInsets.symmetric(horizontal: 16),
+            color: Theme.of(context)
+                .colorScheme
+                .outlineVariant
+                .withValues(alpha: 0.35),
+          ),
+          Expanded(
+            child: CustomScrollView(
+              physics: physics,
+              slivers: [_buildUserFeed(_userController.loadingState.value)],
+            ),
+          ),
         ],
       ),
     );
@@ -233,8 +283,8 @@ class _UserPageState extends State<UserPage> {
           flexibleSpace: _userController.scrollRatio.value == 1
               ? Container(
                   decoration: BoxDecoration(
-                    gradient: AppTheme.appBarGradient(
-                        Theme.of(context).brightness),
+                    gradient:
+                        AppTheme.appBarGradient(Theme.of(context).brightness),
                   ),
                 )
               : null,
@@ -315,9 +365,7 @@ class _UserPageState extends State<UserPage> {
                               value: item,
                               child: item == UserMenuItem.Block
                                   ? Text(
-                                      _userController.isBlocked
-                                          ? '取消屏蔽'
-                                          : '屏蔽',
+                                      _userController.isBlocked ? '取消屏蔽' : '屏蔽',
                                     )
                                   : Text(MenuLabels.of(item)),
                             ))

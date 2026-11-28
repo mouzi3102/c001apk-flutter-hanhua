@@ -7,6 +7,7 @@ import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../components/adaptive_layout.dart';
 import '../../components/dialog.dart';
 import '../../components/settings/drop_down_menu_item.dart';
 import '../../components/settings/edittext_item.dart';
@@ -17,6 +18,7 @@ import '../../logic/backup/backup_service.dart';
 import '../../logic/backup/webdav_client.dart';
 import '../../logic/model/fav_history/fav_history.dart';
 import '../../pages/blacklist/black_list_page.dart' show BlackListType;
+import '../../utils/breakpoints.dart';
 import '../../utils/cache_util.dart';
 import '../../utils/menu_labels.dart';
 import '../../utils/app_theme.dart';
@@ -61,6 +63,9 @@ class _SettingsPageState extends State<SettingsPage>
   /// 当前选中的刷新率档位；0 = 系统默认/自动
   int _refreshRateFps = 0;
 
+  /// 屏幕方向档位；0 = 跟随系统，1 = 锁定竖屏，2 = 锁定横屏
+  int _orientationMode = 0;
+
   /// 省电自适应开关（默认开启）
   bool _refreshAdaptive = true;
 
@@ -94,17 +99,14 @@ class _SettingsPageState extends State<SettingsPage>
             children: [
               ListTile(
                 title: const Text('系统默认'),
-                trailing: _refreshRateFps == 0
-                    ? const Icon(Icons.check)
-                    : null,
+                trailing: _refreshRateFps == 0 ? const Icon(Icons.check) : null,
                 onTap: () => _pickRefreshRate(0),
               ),
               for (final rate in rates)
                 ListTile(
                   title: Text('$rate Hz'),
-                  trailing: _refreshRateFps == rate
-                      ? const Icon(Icons.check)
-                      : null,
+                  trailing:
+                      _refreshRateFps == rate ? const Icon(Icons.check) : null,
                   onTap: () => _pickRefreshRate(rate),
                 ),
             ],
@@ -119,6 +121,41 @@ class _SettingsPageState extends State<SettingsPage>
     setState(() => _refreshRateFps = fps);
     GStorage.settings.put(_kRefreshRateFpsKey, fps);
     await _applyRefreshRate(fps);
+  }
+
+  /// 弹出屏幕方向选择 bottomSheet：跟随系统 / 锁定竖屏 / 锁定横屏
+  Future<void> _onOrientationTap() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (context) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final mode in [
+                Utils.orientationModeFollow,
+                Utils.orientationModePortrait,
+                Utils.orientationModeLandscape,
+              ])
+                ListTile(
+                  title: Text(Utils.orientationModeLabel(mode)),
+                  trailing: _orientationMode == mode
+                      ? const Icon(Icons.check)
+                      : null,
+                  onTap: () => _pickOrientation(mode),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _pickOrientation(int mode) async {
+    Get.back();
+    setState(() => _orientationMode = mode);
+    GStorage.setScreenOrientation(mode);
+    await Utils.applyPreferredOrientation(mode);
   }
 
   // ==================== WebDAV 备份/恢复 ====================
@@ -192,8 +229,8 @@ class _SettingsPageState extends State<SettingsPage>
                               ? Icons.visibility_off_outlined
                               : Icons.visibility_outlined),
                           tooltip: _webdavPassObscure ? '显示密码' : '隐藏密码',
-                          onPressed: () => setSheetState(() =>
-                              _webdavPassObscure = !_webdavPassObscure),
+                          onPressed: () => setSheetState(
+                              () => _webdavPassObscure = !_webdavPassObscure),
                         ),
                       ),
                     );
@@ -343,9 +380,14 @@ class _SettingsPageState extends State<SettingsPage>
     // 回读省电自适应状态
     _refreshAdaptive =
         GStorage.settings.get(_kRefreshAdaptiveKey, defaultValue: true);
-    _webdavUrlCtrl.text = GStorage.settings.get(_kWebdavUrlKey, defaultValue: '');
-    _webdavUserCtrl.text = GStorage.settings.get(_kWebdavUserKey, defaultValue: '');
-    _webdavPassCtrl.text = GStorage.settings.get(_kWebdavPassKey, defaultValue: '');
+    // 回读持久化的屏幕方向档位（启动时 main.dart 已按该档位重放，这里仅同步 UI）
+    _orientationMode = GStorage.screenOrientation;
+    _webdavUrlCtrl.text =
+        GStorage.settings.get(_kWebdavUrlKey, defaultValue: '');
+    _webdavUserCtrl.text =
+        GStorage.settings.get(_kWebdavUserKey, defaultValue: '');
+    _webdavPassCtrl.text =
+        GStorage.settings.get(_kWebdavPassKey, defaultValue: '');
   }
 
   @override
@@ -388,129 +430,155 @@ class _SettingsPageState extends State<SettingsPage>
       body: Builder(
         builder: (context) {
           final brightness = Theme.of(context).brightness;
+          // 宽屏（>=900dp）按语义分组重排两列；窄屏 / 中屏保持原始单列顺序、
+          // 卡片样式与间距不变。两条布局路径都由同一个 ListView 滚动流承载。
+          if (Breakpoints.isExpanded(context)) {
+            return AdaptivePage(
+              child: ListView.separated(
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
+                ),
+                padding: EdgeInsets.symmetric(
+                    horizontal: Breakpoints.bodyInsetOf(context, compact: 12),
+                    vertical: 10),
+                itemCount: 1,
+                itemBuilder: (_, __) => AdaptiveSectionColumns(
+                  gutter: Breakpoints.columnGapOf(context),
+                  children: _buildGroups(context, brightness),
+                ),
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+              ),
+            );
+          }
           final items = <Widget>[
-          const ItemTitle(title: Constants.APP_NAME),
-          const EdittextItem(
-            icon: Icons.smartphone,
-            title: '数字联盟ID',
-            boxKey: SettingsBoxKey.szlmId,
-            needUpdateXAppDevice: true,
-          ),
-          ListTile(
-            leading: const Icon(Icons.developer_mode),
-            title: const Text('参数'),
-            onTap: () => Get.toNamed('/params'),
-          ),
-          // Theme
-          ListTile(
-            title: Text(
-              '主题',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.primary,
+            const ItemTitle(title: Constants.APP_NAME),
+            const EdittextItem(
+              icon: Icons.smartphone,
+              title: '数字联盟ID',
+              boxKey: SettingsBoxKey.szlmId,
+              needUpdateXAppDevice: true,
+            ),
+            ListTile(
+              leading: const Icon(Icons.developer_mode),
+              title: const Text('参数'),
+              onTap: () => Get.toNamed('/params'),
+            ),
+            // Theme
+            ListTile(
+              title: Text(
+                '主题',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
+                ),
               ),
             ),
-          ),
-          const DropDownMenuItem(
-            icon: Icons.dark_mode_outlined,
-            title: '夜间模式',
-            boxKey: SettingsBoxKey.selectedTheme,
-            items: [
-              DropdownMenuItem<int>(
-                value: 1,
-                child: Text('关闭'),
-              ),
-              DropdownMenuItem<int>(
-                value: 2,
-                child: Text('开启'),
-              ),
-              DropdownMenuItem<int>(
-                value: 0,
-                child: Text('跟随系统'),
-              ),
-            ],
-            forceAppUpdate: true,
-          ),
-          // Display
-          ListTile(
-            title: Text(
-              '显示',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.primary,
+            const DropDownMenuItem(
+              icon: Icons.dark_mode_outlined,
+              title: '夜间模式',
+              boxKey: SettingsBoxKey.selectedTheme,
+              items: [
+                DropdownMenuItem<int>(
+                  value: 1,
+                  child: Text('关闭'),
+                ),
+                DropdownMenuItem<int>(
+                  value: 2,
+                  child: Text('开启'),
+                ),
+                DropdownMenuItem<int>(
+                  value: 0,
+                  child: Text('跟随系统'),
+                ),
+              ],
+              forceAppUpdate: true,
+            ),
+            // Display
+            ListTile(
+              title: Text(
+                '显示',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
+                ),
               ),
             ),
-          ),
-          ListTile(
-            title: const Text('用户黑名单'),
-            leading: const Icon(Icons.block),
-            onTap: () => Get.toNamed(
-              '/blacklist/',
-              arguments: {'type': BlackListType.user},
-            ),
-          ),
-          ListTile(
-            title: const Text('话题黑名单'),
-            leading: const Icon(Icons.block),
-            onTap: () => Get.toNamed(
-              '/blacklist/',
-              arguments: {'type': BlackListType.topic},
-            ),
-          ),
-          ListTile(
-            title: const Text('自定义刷新率'),
-            subtitle: Text(
-                _refreshRateFps == 0 ? '系统默认' : '$_refreshRateFps Hz'),
-            leading: const Icon(Icons.speed),
-            onTap: () => _onRefreshRateTap(),
-          ),
-          SwitchListTile(
-            title: const Text('省电自适应'),
-            subtitle: const Text('无操作 2 秒后自动降至 60Hz，交互恢复所选档位'),
-            secondary: const Icon(Icons.battery_saver),
-            value: _refreshAdaptive,
-            onChanged: (v) {
-              GStorage.settings.put(_kRefreshAdaptiveKey, v);
-              setState(() => _refreshAdaptive = v);
-            },
-          ),
-          ListTile(
-            title: const Text('WebDAV 备份'),
-            subtitle: const Text('服务器配置 / 手动备份与恢复'),
-            leading: const Icon(Icons.storage_outlined),
-            onTap: () => _showWebDavDialog(),
-          ),
-          ListTile(
-            title: const Text('字体比例'),
-            subtitle: Text('${GStorage.fontScale.toStringAsFixed(2)} 倍'),
-            leading: const Icon(Icons.text_fields),
-            onTap: () => showDialog<void>(
-              context: context,
-              builder: (context) => SliderDialog(
-                fontScale: GStorage.fontScale,
-                setData: (newValue) {
-                  GStorage.setFontScale(newValue);
-                  Get.forceAppUpdate();
-                },
+            ListTile(
+              title: const Text('用户黑名单'),
+              leading: const Icon(Icons.block),
+              onTap: () => Get.toNamed(
+                '/blacklist/',
+                arguments: {'type': BlackListType.user},
               ),
             ),
-          ),
-          DropDownMenuItem(
-            icon: Icons.add_circle_outline_outlined,
-            title: '关注类型',
-            boxKey: SettingsBoxKey.followType,
-            items: FollowType.values
-                .map((type) => DropdownMenuItem<int>(
-                      value: FollowType.values.indexOf(type),
-                      child: Text(switch (type) {
-                        FollowType.ALL => '全部',
-                        FollowType.USER => '用户',
-                        FollowType.TOPIC => '话题',
-                        FollowType.PRODUCT => '产品',
-                        FollowType.APP => '应用',
-                      }),
-                    ))
-                .toList(),
-          ),
-          /*
+            ListTile(
+              title: const Text('话题黑名单'),
+              leading: const Icon(Icons.block),
+              onTap: () => Get.toNamed(
+                '/blacklist/',
+                arguments: {'type': BlackListType.topic},
+              ),
+            ),
+            ListTile(
+              title: const Text('自定义刷新率'),
+              subtitle:
+                  Text(_refreshRateFps == 0 ? '系统默认' : '$_refreshRateFps Hz'),
+              leading: const Icon(Icons.speed),
+              onTap: () => _onRefreshRateTap(),
+            ),
+            SwitchListTile(
+              title: const Text('省电自适应'),
+              subtitle: const Text('无操作 2 秒后自动降至 60Hz，交互恢复所选档位'),
+              secondary: const Icon(Icons.battery_saver),
+              value: _refreshAdaptive,
+              onChanged: (v) {
+                GStorage.settings.put(_kRefreshAdaptiveKey, v);
+                setState(() => _refreshAdaptive = v);
+              },
+            ),
+            ListTile(
+              title: const Text('屏幕方向'),
+              subtitle: Text(Utils.orientationModeLabel(_orientationMode)),
+              leading: const Icon(Icons.screen_rotation),
+              onTap: () => _onOrientationTap(),
+            ),
+            ListTile(
+              title: const Text('WebDAV 备份'),
+              subtitle: const Text('服务器配置 / 手动备份与恢复'),
+              leading: const Icon(Icons.storage_outlined),
+              onTap: () => _showWebDavDialog(),
+            ),
+            ListTile(
+              title: const Text('字体比例'),
+              subtitle: Text('${GStorage.fontScale.toStringAsFixed(2)} 倍'),
+              leading: const Icon(Icons.text_fields),
+              onTap: () => showDialog<void>(
+                context: context,
+                builder: (context) => SliderDialog(
+                  fontScale: GStorage.fontScale,
+                  setData: (newValue) {
+                    GStorage.setFontScale(newValue);
+                    Get.forceAppUpdate();
+                  },
+                ),
+              ),
+            ),
+            DropDownMenuItem(
+              icon: Icons.add_circle_outline_outlined,
+              title: '关注类型',
+              boxKey: SettingsBoxKey.followType,
+              items: FollowType.values
+                  .map((type) => DropdownMenuItem<int>(
+                        value: FollowType.values.indexOf(type),
+                        child: Text(switch (type) {
+                          FollowType.ALL => '全部',
+                          FollowType.USER => '用户',
+                          FollowType.TOPIC => '话题',
+                          FollowType.PRODUCT => '产品',
+                          FollowType.APP => '应用',
+                        }),
+                      ))
+                  .toList(),
+            ),
+            /*
           DropDownMenuItem(
             icon: Icons.image_outlined,
             title: 'Image Quality',
@@ -529,13 +597,13 @@ class _SettingsPageState extends State<SettingsPage>
             defaultValue: true,
           ),
           */
-          const SwitchItem(
-            icon: Icons.travel_explore,
-            title: '外部浏览器打开',
-            boxKey: SettingsBoxKey.openInBrowser,
-            defaultValue: false,
-          ),
-          /*
+            const SwitchItem(
+              icon: Icons.travel_explore,
+              title: '外部浏览器打开',
+              boxKey: SettingsBoxKey.openInBrowser,
+              defaultValue: false,
+            ),
+            /*
           const SwitchItem(
             icon: Icons.feed_outlined,
             title: 'Show Square',
@@ -543,88 +611,324 @@ class _SettingsPageState extends State<SettingsPage>
             defaultValue: true,
           ),
           */
-          const SwitchItem(
-            icon: Icons.history,
-            title: '历史记录',
-            boxKey: SettingsBoxKey.recordHistory,
-            defaultValue: true,
-          ),
-          const SwitchItem(
-            icon: Icons.emoji_emotions_outlined,
-            title: '显示表情',
-            boxKey: SettingsBoxKey.showEmoji,
-            defaultValue: true,
-          ),
-          if (Platform.isAndroid)
             const SwitchItem(
-              icon: Icons.system_update,
-              title: '检查更新',
-              boxKey: SettingsBoxKey.checkUpdate,
+              icon: Icons.history,
+              title: '历史记录',
+              boxKey: SettingsBoxKey.recordHistory,
               defaultValue: true,
             ),
-          // Others
-          ListTile(
-            title: Text(
-              '其它',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.primary,
+            const SwitchItem(
+              icon: Icons.emoji_emotions_outlined,
+              title: '显示表情',
+              boxKey: SettingsBoxKey.showEmoji,
+              defaultValue: true,
+            ),
+            if (Platform.isAndroid)
+              const SwitchItem(
+                icon: Icons.system_update,
+                title: '检查更新',
+                boxKey: SettingsBoxKey.checkUpdate,
+                defaultValue: true,
+              ),
+            // Others
+            ListTile(
+              title: Text(
+                '其它',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
+                ),
               ),
             ),
-          ),
-          ListTile(
-            title: const Text('关于'),
-            subtitle: Text(_version),
-            leading: const Icon(Icons.all_inclusive),
-            onTap: () =>
-                Get.toNamed('/about', parameters: {'version': _version}),
-          ),
-          Obx(
-            () => ListTile(
-              title: const Text('清除缓存'),
-              subtitle: _settingsController.cacheSize.value.isNotEmpty
-                  ? Text(_settingsController.cacheSize.value)
-                  : null,
-              leading: const Icon(Icons.cleaning_services_outlined),
-              onTap: () async {
-                await _settingsController.getCacheSize();
-                if (context.mounted) {
-                  showDialog<void>(
-                    context: context,
-                    builder: (context) => ClearDialog(
-                      cacheSize: _settingsController.cacheSize.value,
-                      onClearCache: () async {
-                        if (await CacheManage().clearCacheAll()) {
-                          _settingsController.getCacheSize();
-                        }
-                      },
-                    ),
-                  );
-                }
-              },
+            ListTile(
+              title: const Text('关于'),
+              subtitle: Text(_version),
+              leading: const Icon(Icons.all_inclusive),
+              onTap: () =>
+                  Get.toNamed('/about', parameters: {'version': _version}),
             ),
-          ),
+            Obx(
+              () => ListTile(
+                title: const Text('清除缓存'),
+                subtitle: _settingsController.cacheSize.value.isNotEmpty
+                    ? Text(_settingsController.cacheSize.value)
+                    : null,
+                leading: const Icon(Icons.cleaning_services_outlined),
+                onTap: () async {
+                  await _settingsController.getCacheSize();
+                  if (context.mounted) {
+                    showDialog<void>(
+                      context: context,
+                      builder: (context) => ClearDialog(
+                        cacheSize: _settingsController.cacheSize.value,
+                        onClearCache: () async {
+                          if (await CacheManage().clearCacheAll()) {
+                            _settingsController.getCacheSize();
+                          }
+                        },
+                      ),
+                    );
+                  }
+                },
+              ),
+            ),
           ];
-          return ListView.separated(
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
+          return AdaptivePage(
+            child: ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              padding: EdgeInsets.symmetric(
+                  horizontal: Breakpoints.bodyInsetOf(context, compact: 12),
+                  vertical: 10),
+              itemCount: items.length,
+              itemBuilder: (context, index) {
+                final item = items[index];
+                if (item is ItemTitle) {
+                  return item;
+                }
+                return Container(
+                  decoration: AppTheme.cardDecoration(brightness),
+                  child: item,
+                );
+              },
+              separatorBuilder: (context, index) => const SizedBox(height: 8),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            itemCount: items.length,
-            itemBuilder: (context, index) {
-              final item = items[index];
-              if (item is ItemTitle) {
-                return item;
-              }
-              return Container(
-                decoration: AppTheme.cardDecoration(brightness),
-                child: item,
-              );
-            },
-            separatorBuilder: (context, index) => const SizedBox(height: 8),
           );
         },
       ),
     );
+  }
+
+  /// 宽屏两列分组：按语义聚合（通用 / 外观显示 / 安全与黑名单 / 网络与备份 / 关于），
+  /// 同组内的条目保持原有相对顺序，onTap / Switch 回调与 hive 键不变。
+  List<Widget> _buildGroups(BuildContext context, Brightness brightness) {
+    Widget groupHeader(String title) => ListTile(
+          title: Text(
+            title,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.primary,
+            ),
+          ),
+        );
+
+    Widget wrapCard(Widget child) => Container(
+          decoration: AppTheme.cardDecoration(brightness),
+          child: child,
+        );
+
+    Widget buildGroup(List<Widget> headers, List<Widget> cards) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ...headers,
+            if (cards.isNotEmpty) const SizedBox(height: 8),
+            for (var i = 0; i < cards.length; i++) ...[
+              if (i > 0) const SizedBox(height: 8),
+              wrapCard(cards[i]),
+            ],
+            const SizedBox(height: 8),
+          ],
+        );
+
+    final commonGroup = buildGroup(
+      [const ItemTitle(title: Constants.APP_NAME)],
+      [
+        const EdittextItem(
+          icon: Icons.smartphone,
+          title: '数字联盟ID',
+          boxKey: SettingsBoxKey.szlmId,
+          needUpdateXAppDevice: true,
+        ),
+        ListTile(
+          leading: const Icon(Icons.developer_mode),
+          title: const Text('参数'),
+          onTap: () => Get.toNamed('/params'),
+        ),
+        ListTile(
+          title: const Text('字体比例'),
+          subtitle: Text('${GStorage.fontScale.toStringAsFixed(2)} 倍'),
+          leading: const Icon(Icons.text_fields),
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (context) => SliderDialog(
+              fontScale: GStorage.fontScale,
+              setData: (newValue) {
+                GStorage.setFontScale(newValue);
+                Get.forceAppUpdate();
+              },
+            ),
+          ),
+        ),
+        DropDownMenuItem(
+          icon: Icons.add_circle_outline_outlined,
+          title: '关注类型',
+          boxKey: SettingsBoxKey.followType,
+          items: FollowType.values
+              .map((type) => DropdownMenuItem<int>(
+                    value: FollowType.values.indexOf(type),
+                    child: Text(switch (type) {
+                      FollowType.ALL => '全部',
+                      FollowType.USER => '用户',
+                      FollowType.TOPIC => '话题',
+                      FollowType.PRODUCT => '产品',
+                      FollowType.APP => '应用',
+                    }),
+                  ))
+              .toList(),
+        ),
+        const SwitchItem(
+          icon: Icons.travel_explore,
+          title: '外部浏览器打开',
+          boxKey: SettingsBoxKey.openInBrowser,
+          defaultValue: false,
+        ),
+        const SwitchItem(
+          icon: Icons.history,
+          title: '历史记录',
+          boxKey: SettingsBoxKey.recordHistory,
+          defaultValue: true,
+        ),
+        const SwitchItem(
+          icon: Icons.emoji_emotions_outlined,
+          title: '显示表情',
+          boxKey: SettingsBoxKey.showEmoji,
+          defaultValue: true,
+        ),
+        if (Platform.isAndroid)
+          const SwitchItem(
+            icon: Icons.system_update,
+            title: '检查更新',
+            boxKey: SettingsBoxKey.checkUpdate,
+            defaultValue: true,
+          ),
+      ],
+    );
+
+    final appearanceGroup = buildGroup(
+      [groupHeader('主题')],
+      [
+        const DropDownMenuItem(
+          icon: Icons.dark_mode_outlined,
+          title: '夜间模式',
+          boxKey: SettingsBoxKey.selectedTheme,
+          items: [
+            DropdownMenuItem<int>(
+              value: 1,
+              child: Text('关闭'),
+            ),
+            DropdownMenuItem<int>(
+              value: 2,
+              child: Text('开启'),
+            ),
+            DropdownMenuItem<int>(
+              value: 0,
+              child: Text('跟随系统'),
+            ),
+          ],
+          forceAppUpdate: true,
+        ),
+        ListTile(
+          title: const Text('自定义刷新率'),
+          subtitle: Text(_refreshRateFps == 0 ? '系统默认' : '$_refreshRateFps Hz'),
+          leading: const Icon(Icons.speed),
+          onTap: () => _onRefreshRateTap(),
+        ),
+        SwitchListTile(
+          title: const Text('省电自适应'),
+          subtitle: const Text('无操作 2 秒后自动降至 60Hz，交互恢复所选档位'),
+          secondary: const Icon(Icons.battery_saver),
+          value: _refreshAdaptive,
+          onChanged: (v) {
+            GStorage.settings.put(_kRefreshAdaptiveKey, v);
+            setState(() => _refreshAdaptive = v);
+          },
+        ),
+        ListTile(
+          title: const Text('屏幕方向'),
+          subtitle: Text(Utils.orientationModeLabel(_orientationMode)),
+          leading: const Icon(Icons.screen_rotation),
+          onTap: () => _onOrientationTap(),
+        ),
+      ],
+    );
+
+    final securityGroup = buildGroup(
+      [groupHeader('显示')],
+      [
+        ListTile(
+          title: const Text('用户黑名单'),
+          leading: const Icon(Icons.block),
+          onTap: () => Get.toNamed(
+            '/blacklist/',
+            arguments: {'type': BlackListType.user},
+          ),
+        ),
+        ListTile(
+          title: const Text('话题黑名单'),
+          leading: const Icon(Icons.block),
+          onTap: () => Get.toNamed(
+            '/blacklist/',
+            arguments: {'type': BlackListType.topic},
+          ),
+        ),
+      ],
+    );
+
+    final backupGroup = buildGroup(
+      [groupHeader('备份')],
+      [
+        ListTile(
+          title: const Text('WebDAV 备份'),
+          subtitle: const Text('服务器配置 / 手动备份与恢复'),
+          leading: const Icon(Icons.storage_outlined),
+          onTap: () => _showWebDavDialog(),
+        ),
+      ],
+    );
+
+    final aboutGroup = buildGroup(
+      [groupHeader('其它')],
+      [
+        ListTile(
+          title: const Text('关于'),
+          subtitle: Text(_version),
+          leading: const Icon(Icons.all_inclusive),
+          onTap: () => Get.toNamed('/about', parameters: {'version': _version}),
+        ),
+        Obx(
+          () => ListTile(
+            title: const Text('清除缓存'),
+            subtitle: _settingsController.cacheSize.value.isNotEmpty
+                ? Text(_settingsController.cacheSize.value)
+                : null,
+            leading: const Icon(Icons.cleaning_services_outlined),
+            onTap: () async {
+              await _settingsController.getCacheSize();
+              if (context.mounted) {
+                showDialog<void>(
+                  context: context,
+                  builder: (context) => ClearDialog(
+                    cacheSize: _settingsController.cacheSize.value,
+                    onClearCache: () async {
+                      if (await CacheManage().clearCacheAll()) {
+                        _settingsController.getCacheSize();
+                      }
+                    },
+                  ),
+                );
+              }
+            },
+          ),
+        ),
+      ],
+    );
+
+    return [
+      commonGroup,
+      appearanceGroup,
+      securityGroup,
+      backupGroup,
+      aboutGroup,
+    ];
   }
 }
 

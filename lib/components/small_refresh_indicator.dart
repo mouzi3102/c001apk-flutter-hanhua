@@ -38,10 +38,17 @@ class SmallRefreshIndicator extends StatefulWidget {
 
 class _SmallRefreshIndicatorState extends State<SmallRefreshIndicator> {
   RefreshIndicatorStatus? _status;
+  // 重入保护：主动 show() 与手势触发可能叠在一起，
+  // 之前没有任何互斥，一次下拉能连着打接口好几轮。
+  bool _running = false;
 
+  /// 只在「越过阈值之后」显示。
+  ///
+  /// drag 状态在列表停在顶部、手指刚开始滚的那一刻就建立，
+  /// 把它算进来会导致从顶部往上滑（内容向前走）也点亮圆环，
+  /// 看起来就像刷新动画。真正的下拉要 armed 之后才算数。
   bool get _visible {
     switch (_status) {
-      case RefreshIndicatorStatus.drag:
       case RefreshIndicatorStatus.armed:
       case RefreshIndicatorStatus.snap:
       case RefreshIndicatorStatus.refresh:
@@ -59,7 +66,15 @@ class _SmallRefreshIndicatorState extends State<SmallRefreshIndicator> {
       children: [
         RefreshIndicator.noSpinner(
           key: widget.indicatorKey,
-          onRefresh: widget.onRefresh,
+          onRefresh: () async {
+            if (_running) return;
+            _running = true;
+            try {
+              await widget.onRefresh();
+            } finally {
+              _running = false;
+            }
+          },
           notificationPredicate: widget.notificationPredicate ??
               defaultScrollNotificationPredicate,
           onStatusChange: (status) {
@@ -72,7 +87,12 @@ class _SmallRefreshIndicatorState extends State<SmallRefreshIndicator> {
           child: AnimatedPadding(
             duration: const Duration(milliseconds: 160),
             curve: Curves.easeOut,
-            padding: EdgeInsets.only(top: _visible ? band : 0),
+            // 只在 refresh 阶段让出空档。旧实现在 drag/armed 就把 padding
+            // 插进滚动视图，内容被顶下去又触发一次 overscroll 通知，
+            // 手指按着不放时 RefreshIndicator 会在 armed→refresh 之间反复循环。
+            padding: EdgeInsets.only(
+              top: _status == RefreshIndicatorStatus.refresh ? band : 0,
+            ),
             child: widget.child,
           ),
         ),

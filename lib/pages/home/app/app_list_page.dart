@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:get/get.dart';
 
+import '../../../components/adaptive_layout.dart';
 import '../../../components/frosted_fab.dart';
 import '../../../components/small_refresh_indicator.dart';
 import '../../../pages/home/app/app_list_controller.dart';
 import '../../../pages/home/return_top_controller.dart';
 import '../../../utils/app_theme.dart';
+import '../../../utils/breakpoints.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/storage_util.dart';
 
@@ -117,46 +119,73 @@ class _AppListPageState extends State<AppListPage>
                   ),
                 )
               : null,
-          body: ListView.builder(
-            controller: _scrollController,
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
-            ),
-            itemCount: data!.length,
-            itemBuilder: (context, index) => ListTile(
-              onTap: () => Get.toNamed('/apk/${data[index].packageName}'),
-              leading: data[index].icon != null
-                  ? Image.memory(
-                      data[index].icon!,
-                      height: 40,
-                      width: 40,
-                      filterQuality: FilterQuality.low,
-                    )
-                  : null,
-              title: Text(data[index].appName),
-              subtitle: Text(
-                '${data[index].packageName}\n${data[index].versionName}(${data[index].versionCode})',
-                style: TextStyle(color: Theme.of(context).colorScheme.outline),
+          body: AdaptivePage(
+            // 应用列表是整行 ListTile，不需要阅读宽度：宽屏铺满，只留页边距。
+            // 之前默认 840 居中，1500dp 的平板上左边会先空出 200 多 dp。
+            maxWidth: double.infinity,
+            // 手机（<600）原样透传，ListTile 自带的横向内边距不变。
+            child: ListView.builder(
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              itemCount: data!.length,
+              itemBuilder: (context, index) => ListTile(
+                onTap: () => Get.toNamed('/apk/${data[index].packageName}'),
+                leading: data[index].icon != null
+                    ? Image.memory(
+                        data[index].icon!,
+                        height: 40,
+                        width: 40,
+                        filterQuality: FilterQuality.low,
+                      )
+                    : null,
+                title: Text(data[index].appName),
+                subtitle: Text(
+                  '${data[index].packageName}\n${data[index].versionName}(${data[index].versionCode})',
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.outline),
+                ),
               ),
             ),
           ),
         ),
       ),
-      onEmpty: GestureDetector(
+      onEmpty: _buildPlaceholder(
         onTap: _appListController.onReload,
-        child: Container(
-          alignment: Alignment.center,
-          padding: const EdgeInsets.all(10.0),
-          child: const Text('暂无数据'),
-        ),
+        child: const Text('暂无数据'),
       ),
-      onError: (error) => GestureDetector(
+      onError: (error) => _buildPlaceholder(
         onTap: _appListController.onReload,
-        child: Container(
-          alignment: Alignment.center,
-          padding: const EdgeInsets.all(10.0),
-          child: Text(error ?? '未知错误'),
-        ),
+        child: Text(error ?? '未知错误'),
+      ),
+    );
+  }
+
+  /// 空态 / 错误态占位：在可用高度内垂直居中，左右留白取同一个页面 token。
+  /// 旧实现是 `Container(alignment: center, padding: all(10))`，宽屏上内容
+  /// 只占顶部一小条、下方留下大片空白；手机（<600）分支数值与改前一致。
+  Widget _buildPlaceholder({
+    required Function() onTap,
+    required Widget child,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: Breakpoints.pageInsetOf(context, compact: 10),
+                  vertical: 10,
+                ),
+                child: child,
+              ),
+            ),
+          );
+        },
       ),
     );
   }

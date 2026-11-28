@@ -113,10 +113,21 @@ class _MainPageState extends State<MainPage> {
       },
       child: LayoutBuilder(
         builder: (context, _) {
-          final isPortrait = Utils.isPortrait(context);
+          // 外壳跟设备尺寸走，不跟朝向走：
+          //  - 平板（最短边 >= 600dp）横竖屏都常驻 NavigationRail；
+          //  - 手机（含手机横屏）保持胶囊悬浮导航。
+          // 旧逻辑用 isPortrait 判断，导致平板竖屏被当成手机、
+          // 而手机横屏却出现 Rail，两头都不对。
+          final isTablet = Utils.isTablet(context);
+          final useRail = isTablet;
+          // 外壳不再给内容限宽：旧版在 shell 层 Center + ConstrainedBox(780/840)，
+          // 连 AppBar 渐变、页面背景、胶囊导航一起被收窄，1200dp 横屏时左右
+          // 各露出 180dp 空白带（用户反馈的“空白处”），胶囊导航也被挤到 840 列
+          // 的右边缘而不是屏幕右下角。现在外壳铺满，限宽交给页面自己的
+          // AdaptivePage，背景/AppBar 全宽出血，内容列居中，页边距只有一处来源。
           return Scaffold(
             body: Row(children: [
-              if (!isPortrait)
+              if (useRail)
                 StreamBuilder(
                     initialData: _selectedIndex,
                     stream: _indexSctream.stream,
@@ -127,14 +138,14 @@ class _MainPageState extends State<MainPage> {
                             destinations: railDestinations,
                             selectedIndex: snapshot.data!,
                             onDestinationSelected: onDestinationSelected,
-                            labelType: NavigationRailLabelType.none,
-                            extended: true,
+                            // 紧凑形态：图标 + 下方小字标签，列宽约 80dp，
+                            // 比 extended（约 200dp）省出一大截横向空间。
+                            labelType: NavigationRailLabelType.all,
+                            extended: false,
                           ),
                         )),
-              if (!isPortrait) const VerticalDivider(width: 1),
-              if (Utils.isWideLandscape(context)) const Spacer(),
+              if (useRail) const VerticalDivider(width: 1),
               Expanded(
-                flex: 8,
                 child: Stack(
                   children: [
                     PageView(
@@ -142,7 +153,7 @@ class _MainPageState extends State<MainPage> {
                       controller: _contrller,
                       children: pages,
                     ),
-                    if (isPortrait)
+                    if (!useRail)
                       Positioned(
                         right: 16,
                         bottom: 16 + MediaQuery.of(context).padding.bottom,
@@ -151,7 +162,6 @@ class _MainPageState extends State<MainPage> {
                   ],
                 ),
               ),
-              if (Utils.isWideLandscape(context)) const Spacer(),
             ]),
           );
         },

@@ -2,9 +2,9 @@ import 'package:c001apk_flutter/components/network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../components/html_text.dart';
 import '../../logic/model/feed/datum.dart';
 import '../../utils/date_util.dart';
-import '../../utils/utils.dart';
 
 class MessageCard extends StatelessWidget {
   const MessageCard({
@@ -77,10 +77,11 @@ class MessageCard extends StatelessWidget {
                     children: [
                       Expanded(
                         flex: 1,
-                        child: Text(
-                          Utils.parseHtmlString(data.message ?? ''),
+                        child: htmlText(
+                          data.message ?? '',
+                          fontSize: 13,
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          textOverflow: TextOverflow.ellipsis,
                         ),
                       ),
                       if (data.unreadNum != null && data.unreadNum != 0)

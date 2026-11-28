@@ -16,6 +16,7 @@ import 'package:html/dom.dart' as dom;
 import '../constants/constants.dart';
 import '../logic/network/network_repo.dart';
 import '../pages/ffflist/ffflist_page.dart' show FFFListType;
+import '../utils/breakpoints.dart';
 import '../utils/extensions.dart';
 import '../utils/cache_util.dart';
 import '../utils/storage_util.dart';
@@ -31,12 +32,87 @@ class Utils {
   static bool isDesktop =
       Platform.isMacOS || Platform.isLinux || Platform.isWindows;
 
+  /// 屏幕方向档位：跟随系统（平板四向 / 手机竖屏）、锁定竖屏、锁定横屏
+  static const int orientationModeFollow = 0;
+  static const int orientationModePortrait = 1;
+  static const int orientationModeLandscape = 2;
+
+  /// 按持久化档位下发原生方向偏好。桌面端跳过，保持现有行为。
+  ///
+  /// [mode] 取值见 [orientationModeFollow] / [orientationModePortrait] /
+  /// [orientationModeLandscape]。档位 0（跟随系统）沿用尺寸判定：最短边
+  /// >=600dp 放开四向，否则锁竖屏；尺寸拿不到时不做任何锁定。
+  static Future<void> applyPreferredOrientation(int mode) async {
+    if (isDesktop) return;
+    switch (mode) {
+      case orientationModePortrait:
+        await SystemChrome.setPreferredOrientations(const [
+          DeviceOrientation.portraitUp,
+          DeviceOrientation.portraitDown,
+        ]);
+        break;
+      case orientationModeLandscape:
+        await SystemChrome.setPreferredOrientations(const [
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ]);
+        break;
+      default:
+        // 跟随系统：按真实物理尺寸判定平板 / 手机，尺寸为空时不锁定。
+        final views = WidgetsBinding.instance.platformDispatcher.views;
+        final view = views.isEmpty ? null : views.first;
+        final size = view?.physicalSize ?? Size.zero;
+        final dpr = view?.devicePixelRatio ?? 0;
+        if (size.shortestSide > 0 && dpr > 0) {
+          final bool tablet = size.shortestSide / dpr >= 600;
+          await SystemChrome.setPreferredOrientations(
+            tablet
+                ? const [
+                    DeviceOrientation.portraitUp,
+                    DeviceOrientation.portraitDown,
+                    DeviceOrientation.landscapeLeft,
+                    DeviceOrientation.landscapeRight,
+                  ]
+                : const [
+                    DeviceOrientation.portraitUp,
+                    DeviceOrientation.portraitDown,
+                  ],
+          );
+        }
+    }
+  }
+
+  /// 档位对应的副标题文案
+  static String orientationModeLabel(int mode) {
+    switch (mode) {
+      case orientationModePortrait:
+        return '锁定竖屏';
+      case orientationModeLandscape:
+        return '锁定横屏';
+      default:
+        return '跟随系统';
+    }
+  }
+
   static bool isPortrait(BuildContext context) {
     return MediaQuery.sizeOf(context).aspectRatio <= 1.0;
   }
 
   static bool isWideLandscape(BuildContext context) {
     return MediaQuery.sizeOf(context).aspectRatio > 1.25;
+  }
+
+  /// 平板/折叠屏判定：最短边 >= 600dp。横竖屏都成立，
+  /// 用于「外壳」（导航栏、两栏分栏）这类应该跟设备尺寸走、
+  /// 而不是跟朝向走的布局。
+  static bool isTablet(BuildContext context) {
+    return MediaQuery.sizeOf(context).shortestSide >= 600;
+  }
+
+  /// 超宽窗口（>=900dp）：内容需要限宽居中，否则单行文字会拉到 1000dp 以上。
+  /// 断点统一由 [Breakpoints] 定义，页面里不要再写魔数。
+  static bool isExpandedWidth(BuildContext context) {
+    return Breakpoints.isExpanded(context);
   }
 
   static String getFollowTitle(int index) {

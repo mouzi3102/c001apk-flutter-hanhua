@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:chat_bottom_container/chat_bottom_container.dart';
@@ -14,6 +13,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../components/adaptive_layout.dart';
 import '../../../components/no_splash_factory.dart';
 import '../../../logic/model/feed/data_model.dart';
 import '../../../logic/model/login/login_response.dart';
@@ -128,7 +128,9 @@ class _ReplyPageState extends State<ReplyPage>
                   },
                 ),
               ),
-              _buildInputView(),
+              // 输入面板宽屏按表单宽度 780 居中，避免文本框/工具条被拉满宽屏；
+              // 手机（<600）原样透传。遮罩层与表情面板仍铺满整屏。
+              AdaptiveContent(useFormWidth: true, child: _buildInputView()),
               _buildImagePreview(),
               _buildPanelContainer(),
             ],
@@ -176,11 +178,11 @@ class _ReplyPageState extends State<ReplyPage>
   }
 
   Widget _buildEmojiPickerPanel() {
-    double height = 200;
-    final keyboardHeight = _controller.keyboardHeight;
-    if (keyboardHeight != 0) {
-      height = max(height, keyboardHeight);
-    }
+    final height = EmotePanel.resolveHeight(
+      context,
+      keyboardHeight: _controller.keyboardHeight,
+      fallback: 200,
+    );
     return SizedBox(
       height: height,
       child: Padding(

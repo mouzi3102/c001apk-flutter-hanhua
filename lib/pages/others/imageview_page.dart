@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:photo_view/photo_view.dart';
 
 import '../../constants/constants.dart';
+import '../../utils/breakpoints.dart';
 import '../../utils/download_util.dart';
 import '../../utils/utils.dart';
 
@@ -407,31 +408,51 @@ class _ImageViewPageState extends State<ImageViewPage> {
                     ),
                   ),
                 ),
-              // 页码：底部悬浮显示，弱化效果
+              // 页码：底部悬浮显示，弱化效果。
+              // 图片本体保持全屏手势交互，不限宽；只把页码（底部工具栏/说明文字）
+              // 在宽屏下限宽 840 居中，并加大水平内边距。
               Positioned(
                 bottom: 24,
-                child: IgnorePointer(
-                  child: StreamBuilder(
-                    initialData: _initialPage,
-                    stream: _currentPageStream.stream,
-                    builder: (_, snapshot) => Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        '${snapshot.data! + 1} / ${_imgList.length}',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.6),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w400,
+                left: 0,
+                right: 0,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: Breakpoints.horizontalPaddingOf(context),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: Breakpoints.expandedContentMax,
+                        ),
+                        child: IgnorePointer(
+                          child: StreamBuilder(
+                            initialData: _initialPage,
+                            stream: _currentPageStream.stream,
+                            builder: (_, snapshot) => Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.35),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                '${snapshot.data! + 1} / ${_imgList.length}',
+                                style: TextStyle(
+                                  color:
+                                      Colors.white.withValues(alpha: 0.6),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w400,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
               ),

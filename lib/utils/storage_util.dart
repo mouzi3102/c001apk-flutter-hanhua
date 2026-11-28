@@ -464,6 +464,15 @@ class GStorage {
   static void setLevel(int value) {
     settings.put(SettingsBoxKey.level, value);
   }
+
+  /// 屏幕方向档位：0 = 跟随系统，1 = 锁定竖屏，2 = 锁定横屏
+  static int get screenOrientation {
+    return settings.get(SettingsBoxKey.screenOrientation, defaultValue: 0);
+  }
+
+  static void setScreenOrientation(int value) {
+    settings.put(SettingsBoxKey.screenOrientation, value);
+  }
 }
 
 class BlackListBoxKey {
@@ -505,5 +514,6 @@ class SettingsBoxKey {
       userAvatar = 'userAvatar',
       exp = 'exp',
       nextExp = 'nextExp',
-      level = 'level';
+      level = 'level',
+      screenOrientation = 'screenOrientation';
 }

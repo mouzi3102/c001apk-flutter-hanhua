@@ -57,6 +57,7 @@ class _NotificationPageState extends State<NotificationPage> {
           child: Divider(height: 1),
         ),
       ),
+      // commonBody 内部已自算页边距与 840 限宽居中，外层不再套 AdaptiveContent。
       body: commonBody(_notificationController),
     );
   }
